@@ -24,6 +24,10 @@
 #pragma pop_macro("ABSOLUTE")
 #endif
 
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+
 namespace LUA_MODULE_NAME {
 #ifdef _MSC_VER
 	namespace wide_char {
@@ -230,10 +234,61 @@ namespace LUA_MODULE_NAME {
 	// LuaStateContext
 	// ================================
 
+	using MetatablePointer = const void*;
+
+	class PtrIndex {
+	public:
+		template <std::size_t N>
+		void set_pointers(const MetatablePointer (&ptrs)[N]) {
+			const std::size_t cap = std::bit_ceil(N * 4);   // occupancy <= 25%
+			bits_ = static_cast<unsigned>(std::countr_zero(cap));
+			mask_ = cap - 1;
+			keys_.assign(cap, nullptr);
+			vals_.assign(cap, 0);
+
+			for (std::size_t i = 0; i < N; ++i) {
+				std::size_t s = slot(ptrs[i]);
+
+				while (keys_[s]) {
+					s = (s + 1) & mask_;                  // linear probing
+				}
+
+				keys_[s] = ptrs[i];
+				vals_[s] = static_cast<std::uint8_t>(i);
+			}
+		}
+
+		// Returns the index, or -1 if p is not in the set.
+		int find(MetatablePointer p) const noexcept {
+			for (std::size_t s = slot(p); ; s = (s + 1) & mask_) {
+				MetatablePointer k = keys_[s];
+
+				if (!k) {
+					return -1;            // checked first, so find(nullptr) returns -1
+				}
+
+				if (k == p) {
+					return vals_[s];
+				}
+			}
+		}
+
+	private:
+		std::size_t slot(MetatablePointer p) const noexcept {
+			// Fibonacci hashing: keep the top bits of p * 2^64/phi.
+			// This spreads evenly spaced heap addresses well.
+			auto x = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p));
+			return static_cast<std::size_t>((x * 0x9E3779B97F4A7C15ull) >> (64 - bits_));
+		}
+
+		std::vector<MetatablePointer>  keys_;
+		std::vector<std::uint8_t> vals_;
+		std::size_t mask_ = 0;
+		unsigned    bits_ = 0;
+	};
+
 	class LuaStateContext {
 	public:
-		using MetatablePointer = const void*;
-
 		struct MetatableInfo {
 			static constexpr std::size_t kMaxDerives = 256;
 
@@ -249,10 +304,7 @@ namespace LUA_MODULE_NAME {
 					}
 				}
 				else if (derives_count_ >= 20) {
-					auto search = derives_map_.find(mt_pointer);
-					if (search != derives_map_.end()) {
-						return search->second;
-					}
+					return ptr_index_.find(mt_pointer);
 				}
 				else {
 					for (int i = 0; i < derives_count_; i++) {
@@ -265,14 +317,14 @@ namespace LUA_MODULE_NAME {
 				return -1;
 			}
 
-			template <int N>
-			void set_derives(const MetatablePointer (&values)[N]) {
+			template <std::size_t N>
+			void set_derives(const MetatablePointer (&ptrs)[N]) {
 				static_assert(N <= kMaxDerives);
 				derives_count_ = N;
 				for (int i = 0; i < N; i++) {
-					derives_[i] = values[i];
-					derives_map_.insert_or_assign(values[i], i);
+					derives_[i] = ptrs[i];
 				}
+				ptr_index_.set_pointers(ptrs);
 			}
 
 			MetatablePointer ptr = nullptr;
@@ -280,7 +332,7 @@ namespace LUA_MODULE_NAME {
 
 			int derives_count_ = 0;
 			MetatablePointer derives_[kMaxDerives] = {};
-			std::unordered_map<MetatablePointer, int> derives_map_{kMaxDerives};
+			PtrIndex ptr_index_;
 		};
 
 		template<typename T>
@@ -298,9 +350,9 @@ namespace LUA_MODULE_NAME {
 			return get_info<T>().index_of(ptr) != -1;
 		}
 
-		template <typename T, int N>
-		void set_derives(const MetatablePointer (&values)[N]) {
-			get_info<T>().set_derives(values);
+		template <typename T, std::size_t N>
+		void set_derives(const MetatablePointer (&ptrs)[N]) {
+			get_info<T>().set_derives(ptrs);
 		}
 
 		template<typename T>
