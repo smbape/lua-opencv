@@ -1,3 +1,5 @@
+include(GNUInstallDirs)
+
 if ((NOT DEFINED OpenCV_DIR) AND (DEFINED ENV{OpenCV_DIR}))
     find_path (
         OpenCV_DIR
@@ -28,7 +30,7 @@ if (WITH_LUA_ROCKS)
     set(OPENCV_LICENSES_INSTALL_PATH "lib/opencv_lua/licenses" CACHE STRING "Licenses directory destination")
 else()
     set(OPENCV_INCLUDE_INSTALL_PATH "${CMAKE_INSTALL_INCLUDEDIR}" CACHE STRING "Include directory destination")
-    set(OPENCV_LICENSES_INSTALL_PATH "${CMAKE_INSTALL_DATADIR}/licenses" CACHE STRING "Licenses directory destination")
+    set(OPENCV_LICENSES_INSTALL_PATH "${CMAKE_INSTALL_DATAROOTDIR}/licenses/opencv5" CACHE STRING "Licenses directory destination")
 endif()
 
 if (WITH_LUA_ROCKS AND (NOT WIN32) AND (NOT DEFINED WITH_GTK) AND (NOT DEFINED WITH_QT))

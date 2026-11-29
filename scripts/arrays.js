@@ -190,6 +190,8 @@ const hdr = `
             // COPY or MOVE constructor/assignment
             return OptionalArrays<Array>(L, index, is_valid, nd_mat);
         }
+
+        void register_OptionArray(lua_State* L);
     }
 `.replace(/^ {4}/mg, "").trim().replace(/[^\S\n]+$/mg, "").replaceAll(" ".repeat(4), "\t");
 
@@ -379,12 +381,6 @@ const impl = `
 
         template<typename Array, bool is_arrays_type>
         _OptionalArray<Array, is_arrays_type>::_OptionalArray(lua_State* L, int index, bool& is_valid, const bool nd_mat) {
-            auto context = get_context_from_upvalue(L);
-            thread_local std::unordered_map<const void*, int> metatable_pointers = {
-                { context->get_metatable_pointer<Array>(), 0 },
-                ${ types.filter(type => !luaTypes.test(type)).map((type, i) => `{ context->get_metatable_pointer<${ type }>(), ${ i + 1 } }`).join(`,\n${ " ".repeat(16) }`) }
-            };
-
             if (lua_isnil(L, index)) {
                 is_valid = true;
                 return;
@@ -408,11 +404,12 @@ const impl = `
                 const auto mt_pointer = lua_topointer(L, -1);
                 lua_pop(L, 1);
 
-                auto search = metatable_pointers.find(mt_pointer);
-                is_valid = search != metatable_pointers.end();
+                auto context = get_context_from_upvalue(L);
+                auto mt_index = context->index_of<_OptionalArray<Array, is_arrays_type>>(mt_pointer);
+                is_valid = mt_index != -1;
 
                 if (is_valid) {
-                    switch(search->second) {
+                    switch(mt_index) {
                         case 0:
                             reset(*static_cast<std::shared_ptr<Array>*>(lua_touserdata(L, index)), true);
                             return;
@@ -586,6 +583,25 @@ const impl = `
                 default:
                     lua_pushnil(L);
             }
+        }
+
+        template<typename Array, bool is_arrays_type>
+        void _register_OptionArray(lua_State* L) {
+            auto context = get_context_from_registry(L);
+            context->set_derives<_OptionalArray<Array, is_arrays_type>>({
+                context->get_metatable_pointer<Array>(),
+                ${ types.filter(type => !luaTypes.test(type)).map((type, i) => `context->get_metatable_pointer<${ type }>()`).join(`,\n${ " ".repeat(16) }`) }
+            });
+        }
+
+        void register_OptionArray(lua_State* L) {
+            _register_OptionArray<cv::_InputArray, false>(L);
+            _register_OptionArray<cv::_OutputArray, false>(L);
+            _register_OptionArray<cv::_InputOutputArray, false>(L);
+
+            _register_OptionArray<cv::_InputArray, true>(L);
+            _register_OptionArray<cv::_OutputArray, true>(L);
+            _register_OptionArray<cv::_InputOutputArray, true>(L);
         }
 
         // Template instantiation to force template definition in this file

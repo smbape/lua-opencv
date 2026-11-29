@@ -232,18 +232,79 @@ namespace LUA_MODULE_NAME {
 
 	class LuaStateContext {
 	public:
+		using MetatablePointer = const void*;
+
 		struct MetatableInfo {
-			const void* ptr = nullptr;
+			static constexpr std::size_t kMaxDerives = 256;
+
+			int index_of(MetatablePointer mt_pointer) {
+                // https://scottmeyers.blogspot.com/2015/09/should-you-be-using-something-instead.html
+                // linear search is faster or competetive to unordered_set on std::vector until around 20 - 35 elements
+                // For multiple if statements, it seems to also be the faster
+                // cf. perf.lua, model = cv.legacy.MultiTracker.create(), model:getDefaultName()
+
+				if (derives_count_ == 0) {
+					if (mt_pointer == ptr) {
+						return 0;
+					}
+				}
+				else if (derives_count_ >= 20) {
+					auto search = derives_map_.find(mt_pointer);
+					if (search != derives_map_.end()) {
+						return search->second;
+					}
+				}
+				else {
+					for (int i = 0; i < derives_count_; i++) {
+						if (derives_[i] == mt_pointer) {
+							return i;
+						}
+					}
+				}
+
+				return -1;
+			}
+
+			template <int N>
+			void set_derives(const MetatablePointer (&values)[N]) {
+				static_assert(N <= kMaxDerives);
+				derives_count_ = N;
+				for (int i = 0; i < N; i++) {
+					derives_[i] = values[i];
+					derives_map_.insert_or_assign(values[i], i);
+				}
+			}
+
+			MetatablePointer ptr = nullptr;
 			int ref = LUA_REFNIL;
+
+			int derives_count_ = 0;
+			MetatablePointer derives_[kMaxDerives] = {};
+			std::unordered_map<MetatablePointer, int> derives_map_{kMaxDerives};
 		};
 
 		template<typename T>
-		void register_class(const void* ptr, int ref) {
-			get_info<T>() = { ptr, ref };
+		void register_class(MetatablePointer ptr, int ref) {
+			get_info<T>() = { .ptr = ptr, .ref = ref };
 		}
 
 		template<typename T>
-		const void* get_metatable_pointer() {
+		int index_of(MetatablePointer ptr) {
+			return get_info<T>().index_of(ptr);
+		}
+
+		template<typename T>
+		bool is_assignable_from(MetatablePointer ptr) {
+			return get_info<T>().index_of(ptr) != -1;
+		}
+
+		template <typename T, int N>
+		void set_derives(const MetatablePointer (&values)[N]) {
+			get_info<T>().set_derives(values);
+		}
+
+		template<typename T>
+		MetatablePointer get_metatable_pointer() {
 			return get_info<T>().ptr;
 		}
 

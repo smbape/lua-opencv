@@ -2547,29 +2547,6 @@ class LuaGenerator {
 
                 const descendants = assignableTypes.get(fqn);
 
-                // https://scottmeyers.blogspot.com/2015/09/should-you-be-using-something-instead.html
-                // linear search is faster or competetive to unordered_set on std::vector until around 20 - 35 elements
-                // For multiple if statements, it seems to also be the seem
-                // cf. perf.lua, model = cv.legacy.MultiTracker.create(), model:getDefaultName()
-                const lines = [];
-
-                if (descendants.length > 20) {
-                    lines.push(...`
-                        auto context = get_context_from_upvalue(L);
-                        thread_local std::unordered_set<const void*> metatable_pointers = {
-                            ${ descendants.map(descendant => `context->get_metatable_pointer<${ descendant }>()`).join(`,\n${ " ".repeat(28) }`) }
-                        };
-
-                        is_valid = metatable_pointers.contains(mt_pointer);
-                    `.replace(/^ {24}/mg, "").trim().split("\n"));
-                } else {
-                    lines.push(...`
-                        auto context = get_context_from_upvalue(L);
-
-                        is_valid = ${ descendants.map(descendant => `mt_pointer == context->get_metatable_pointer<${ descendant }>()`).join(` ||\n${ " ".repeat(4) }`) };
-                    `.replace(/^ {24}/mg, "").trim().split("\n"));
-                }
-
                 const decl = `
                     static std::mutex mutex;
                     static const struct luaL_Reg* methods;
@@ -2591,7 +2568,7 @@ class LuaGenerator {
                             const auto mt_pointer = lua_topointer(L, -1);
                             lua_pop(L, 1);
 
-                            ${ lines.join(`\n${ " ".repeat(28) }`) }
+                            is_valid = get_context_from_upvalue(L)->is_assignable_from<${ fqn }>(mt_pointer);
 
                             if (is_valid) {
                                 return *static_cast<std::shared_ptr<${ fqn }>*>(lua_touserdata(L, index));
@@ -2743,6 +2720,16 @@ class LuaGenerator {
                 }
 
                 contentRegister.push(`lua_rawget_create_if_nil(L, -1, { ${ path.map(part => JSON.stringify(part)).join(", ") } }); // push class metatable`);
+
+                const descendants = assignableTypes.get(fqn);
+                if (descendants.length > 1) {
+                    contentRegister.push("", `
+                        auto context = get_context_from_registry(L);
+                        context->set_derives<${ fqn }>({
+                            ${ descendants.map(descendant => `context->get_metatable_pointer<${ descendant }>()`).join(`,\n${ " ".repeat(28) }`) }
+                        });
+                    `.replace(/^ {24}/mg, "").trim());
+                }
 
                 if (ascendants.get(fqn).length > 1) {
                     registerInherits.push(`lua_inherit<::${ ascendants.get(fqn).join(", ::") }>(L);`);

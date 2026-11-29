@@ -420,5 +420,6 @@ namespace LUA_MODULE_NAME {
 		configure_ffmpeg_dll_dir();
 #endif
 		extend_Mat(L);
+		register_OptionArray(L);
 	}
 }

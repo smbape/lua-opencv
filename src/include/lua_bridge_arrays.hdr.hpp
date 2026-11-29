@@ -26,4 +26,6 @@ namespace LUA_MODULE_NAME {
 		// COPY or MOVE constructor/assignment
 		return OptionalArrays<Array>(L, index, is_valid, nd_mat);
 	}
+
+	void register_OptionArray(lua_State* L);
 }

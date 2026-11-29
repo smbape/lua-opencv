@@ -672,109 +672,6 @@ namespace LUA_MODULE_NAME {
 
 	template<typename Array, bool is_arrays_type>
 	_OptionalArray<Array, is_arrays_type>::_OptionalArray(lua_State* L, int index, bool& is_valid, const bool nd_mat) {
-		auto context = get_context_from_upvalue(L);
-		thread_local std::unordered_map<const void*, int> metatable_pointers = {
-			{ context->get_metatable_pointer<Array>(), 0 },
-			{ context->get_metatable_pointer<cv::Mat>(), 1 },
-			{ context->get_metatable_pointer<cv::UMat>(), 2 },
-			{ context->get_metatable_pointer<cv::cuda::GpuMat>(), 3 },
-			{ context->get_metatable_pointer<cv::cuda::HostMem>(), 4 },
-			{ context->get_metatable_pointer<std::vector<cv::Mat>>(), 5 },
-			{ context->get_metatable_pointer<std::vector<cv::UMat>>(), 6 },
-			{ context->get_metatable_pointer<std::vector<bool>>(), 7 },
-			{ context->get_metatable_pointer<std::vector<cv::RotatedRect>>(), 8 },
-			{ context->get_metatable_pointer<std::vector<cv::Range>>(), 9 },
-			{ context->get_metatable_pointer<std::vector<cv::Moments>>(), 10 },
-			{ context->get_metatable_pointer<std::vector<uchar>>(), 11 },
-			{ context->get_metatable_pointer<std::vector<schar>>(), 12 },
-			{ context->get_metatable_pointer<std::vector<char>>(), 13 },
-			{ context->get_metatable_pointer<std::vector<ushort>>(), 14 },
-			{ context->get_metatable_pointer<std::vector<short>>(), 15 },
-			{ context->get_metatable_pointer<std::vector<int>>(), 16 },
-			{ context->get_metatable_pointer<std::vector<float>>(), 17 },
-			{ context->get_metatable_pointer<std::vector<double>>(), 18 },
-			{ context->get_metatable_pointer<std::vector<cv::Point3i>>(), 19 },
-			{ context->get_metatable_pointer<std::vector<cv::Point3f>>(), 20 },
-			{ context->get_metatable_pointer<std::vector<cv::Point3d>>(), 21 },
-			{ context->get_metatable_pointer<std::vector<cv::Point2f>>(), 22 },
-			{ context->get_metatable_pointer<std::vector<cv::Point2d>>(), 23 },
-			{ context->get_metatable_pointer<std::vector<cv::Point>>(), 24 },
-			{ context->get_metatable_pointer<std::vector<cv::Rect2f>>(), 25 },
-			{ context->get_metatable_pointer<std::vector<cv::Rect2d>>(), 26 },
-			{ context->get_metatable_pointer<std::vector<cv::Rect>>(), 27 },
-			{ context->get_metatable_pointer<std::vector<cv::Size2f>>(), 28 },
-			{ context->get_metatable_pointer<std::vector<cv::Size2d>>(), 29 },
-			{ context->get_metatable_pointer<std::vector<cv::Size>>(), 30 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec2b>>(), 31 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec3b>>(), 32 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec4b>>(), 33 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec2s>>(), 34 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec3s>>(), 35 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec4s>>(), 36 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec2w>>(), 37 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec3w>>(), 38 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec4w>>(), 39 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec2i>>(), 40 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec3i>>(), 41 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec4i>>(), 42 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec6i>>(), 43 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec8i>>(), 44 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec2f>>(), 45 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec3f>>(), 46 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec4f>>(), 47 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec6f>>(), 48 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec2d>>(), 49 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec3d>>(), 50 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec4d>>(), 51 },
-			{ context->get_metatable_pointer<std::vector<cv::Vec6d>>(), 52 },
-			{ context->get_metatable_pointer<std::vector<std::vector<bool>>>(), 53 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::RotatedRect>>>(), 54 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Range>>>(), 55 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Moments>>>(), 56 },
-			{ context->get_metatable_pointer<std::vector<std::vector<uchar>>>(), 57 },
-			{ context->get_metatable_pointer<std::vector<std::vector<schar>>>(), 58 },
-			{ context->get_metatable_pointer<std::vector<std::vector<char>>>(), 59 },
-			{ context->get_metatable_pointer<std::vector<std::vector<ushort>>>(), 60 },
-			{ context->get_metatable_pointer<std::vector<std::vector<short>>>(), 61 },
-			{ context->get_metatable_pointer<std::vector<std::vector<int>>>(), 62 },
-			{ context->get_metatable_pointer<std::vector<std::vector<float>>>(), 63 },
-			{ context->get_metatable_pointer<std::vector<std::vector<double>>>(), 64 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Point3i>>>(), 65 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Point3f>>>(), 66 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Point3d>>>(), 67 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Point2f>>>(), 68 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Point2d>>>(), 69 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Point>>>(), 70 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Rect2f>>>(), 71 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Rect2d>>>(), 72 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Rect>>>(), 73 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Size2f>>>(), 74 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Size2d>>>(), 75 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Size>>>(), 76 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec2b>>>(), 77 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec3b>>>(), 78 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec4b>>>(), 79 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec2s>>>(), 80 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec3s>>>(), 81 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec4s>>>(), 82 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec2w>>>(), 83 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec3w>>>(), 84 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec4w>>>(), 85 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec2i>>>(), 86 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec3i>>>(), 87 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec4i>>>(), 88 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec6i>>>(), 89 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec8i>>>(), 90 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec2f>>>(), 91 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec3f>>>(), 92 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec4f>>>(), 93 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec6f>>>(), 94 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec2d>>>(), 95 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec3d>>>(), 96 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec4d>>>(), 97 },
-			{ context->get_metatable_pointer<std::vector<std::vector<cv::Vec6d>>>(), 98 }
-		};
-
 		if (lua_isnil(L, index)) {
 			is_valid = true;
 			return;
@@ -796,11 +693,12 @@ namespace LUA_MODULE_NAME {
 			const auto mt_pointer = lua_topointer(L, -1);
 			lua_pop(L, 1);
 
-			auto search = metatable_pointers.find(mt_pointer);
-			is_valid = search != metatable_pointers.end();
+			auto context = get_context_from_upvalue(L);
+			auto mt_index = context->index_of<_OptionalArray<Array, is_arrays_type>>(mt_pointer);
+			is_valid = mt_index != -1;
 
 			if (is_valid) {
-				switch(search->second) {
+				switch(mt_index) {
 					case 0:
 						reset(*static_cast<std::shared_ptr<Array>*>(lua_touserdata(L, index)), true);
 						return;
@@ -6200,6 +6098,122 @@ namespace LUA_MODULE_NAME {
 			default:
 				lua_pushnil(L);
 		}
+	}
+
+	template<typename Array, bool is_arrays_type>
+	void _register_OptionArray(lua_State* L) {
+		auto context = get_context_from_registry(L);
+		context->set_derives<_OptionalArray<Array, is_arrays_type>>({
+			context->get_metatable_pointer<Array>(),
+			context->get_metatable_pointer<cv::Mat>(),
+			context->get_metatable_pointer<cv::UMat>(),
+			context->get_metatable_pointer<cv::cuda::GpuMat>(),
+			context->get_metatable_pointer<cv::cuda::HostMem>(),
+			context->get_metatable_pointer<std::vector<cv::Mat>>(),
+			context->get_metatable_pointer<std::vector<cv::UMat>>(),
+			context->get_metatable_pointer<std::vector<bool>>(),
+			context->get_metatable_pointer<std::vector<cv::RotatedRect>>(),
+			context->get_metatable_pointer<std::vector<cv::Range>>(),
+			context->get_metatable_pointer<std::vector<cv::Moments>>(),
+			context->get_metatable_pointer<std::vector<uchar>>(),
+			context->get_metatable_pointer<std::vector<schar>>(),
+			context->get_metatable_pointer<std::vector<char>>(),
+			context->get_metatable_pointer<std::vector<ushort>>(),
+			context->get_metatable_pointer<std::vector<short>>(),
+			context->get_metatable_pointer<std::vector<int>>(),
+			context->get_metatable_pointer<std::vector<float>>(),
+			context->get_metatable_pointer<std::vector<double>>(),
+			context->get_metatable_pointer<std::vector<cv::Point3i>>(),
+			context->get_metatable_pointer<std::vector<cv::Point3f>>(),
+			context->get_metatable_pointer<std::vector<cv::Point3d>>(),
+			context->get_metatable_pointer<std::vector<cv::Point2f>>(),
+			context->get_metatable_pointer<std::vector<cv::Point2d>>(),
+			context->get_metatable_pointer<std::vector<cv::Point>>(),
+			context->get_metatable_pointer<std::vector<cv::Rect2f>>(),
+			context->get_metatable_pointer<std::vector<cv::Rect2d>>(),
+			context->get_metatable_pointer<std::vector<cv::Rect>>(),
+			context->get_metatable_pointer<std::vector<cv::Size2f>>(),
+			context->get_metatable_pointer<std::vector<cv::Size2d>>(),
+			context->get_metatable_pointer<std::vector<cv::Size>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec2b>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec3b>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec4b>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec2s>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec3s>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec4s>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec2w>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec3w>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec4w>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec2i>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec3i>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec4i>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec6i>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec8i>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec2f>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec3f>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec4f>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec6f>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec2d>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec3d>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec4d>>(),
+			context->get_metatable_pointer<std::vector<cv::Vec6d>>(),
+			context->get_metatable_pointer<std::vector<std::vector<bool>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::RotatedRect>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Range>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Moments>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<uchar>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<schar>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<char>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<ushort>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<short>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<int>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<float>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<double>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Point3i>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Point3f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Point3d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Point2f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Point2d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Point>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Rect2f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Rect2d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Rect>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Size2f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Size2d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Size>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec2b>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec3b>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec4b>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec2s>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec3s>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec4s>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec2w>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec3w>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec4w>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec2i>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec3i>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec4i>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec6i>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec8i>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec2f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec3f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec4f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec6f>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec2d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec3d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec4d>>>(),
+			context->get_metatable_pointer<std::vector<std::vector<cv::Vec6d>>>()
+		});
+	}
+
+	void register_OptionArray(lua_State* L) {
+		_register_OptionArray<cv::_InputArray, false>(L);
+		_register_OptionArray<cv::_OutputArray, false>(L);
+		_register_OptionArray<cv::_InputOutputArray, false>(L);
+
+		_register_OptionArray<cv::_InputArray, true>(L);
+		_register_OptionArray<cv::_OutputArray, true>(L);
+		_register_OptionArray<cv::_InputOutputArray, true>(L);
 	}
 
 	// Template instantiation to force template definition in this file
