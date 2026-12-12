@@ -27,10 +27,10 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline cv::Ptr<T> lua_to(lua_State* L, int index, cv::Ptr<T>*, bool& is_valid);
+	cv::Ptr<T> lua_to(lua_State* L, int index, cv::Ptr<T>*, bool& is_valid);
 
 	template<typename T>
-	inline void lua_push(lua_State* L, cv::Ptr<T>& ptr);
+	void lua_push(lua_State* L, cv::Ptr<T>& ptr);
 
 
 	// ================================
@@ -38,10 +38,10 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename _Tp>
-	inline cv::Point_<_Tp> lua_to(lua_State* L, int index, cv::Point_<_Tp>*, bool& is_valid);
+	cv::Point_<_Tp> lua_to(lua_State* L, int index, cv::Point_<_Tp>*, bool& is_valid);
 
 	template<typename _Tp>
-	inline void lua_push(lua_State* L, const cv::Point_<_Tp>& pt);
+	void lua_push(lua_State* L, const cv::Point_<_Tp>& pt);
 
 
 	// ================================
@@ -49,10 +49,10 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename _Tp>
-	inline cv::Point3_<_Tp> lua_to(lua_State* L, int index, cv::Point3_<_Tp>*, bool& is_valid);
+	cv::Point3_<_Tp> lua_to(lua_State* L, int index, cv::Point3_<_Tp>*, bool& is_valid);
 
 	template<typename _Tp>
-	inline void lua_push(lua_State* L, const cv::Point3_<_Tp>& pt);
+	void lua_push(lua_State* L, const cv::Point3_<_Tp>& pt);
 
 
 	// ================================
@@ -60,10 +60,10 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename _Tp>
-	inline cv::Rect_<_Tp> lua_to(lua_State* L, int index, cv::Rect_<_Tp>*, bool& is_valid);
+	cv::Rect_<_Tp> lua_to(lua_State* L, int index, cv::Rect_<_Tp>*, bool& is_valid);
 
 	template<typename _Tp>
-	inline void lua_push(lua_State* L, const cv::Rect_<_Tp>& rect);
+	void lua_push(lua_State* L, const cv::Rect_<_Tp>& rect);
 
 
 	// ================================
@@ -71,10 +71,10 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename _Tp>
-	inline cv::Scalar_<_Tp> lua_to(lua_State* L, int index, cv::Scalar_<_Tp>*, bool& is_valid);
+	cv::Scalar_<_Tp> lua_to(lua_State* L, int index, cv::Scalar_<_Tp>*, bool& is_valid);
 
 	template<typename _Tp>
-	inline void lua_push(lua_State* L, const cv::Scalar_<_Tp>& s);
+	void lua_push(lua_State* L, const cv::Scalar_<_Tp>& s);
 
 
 	// ================================
@@ -82,10 +82,10 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename _Tp>
-	inline cv::Size_<_Tp> lua_to(lua_State* L, int index, cv::Size_<_Tp>*, bool& is_valid);
+	cv::Size_<_Tp> lua_to(lua_State* L, int index, cv::Size_<_Tp>*, bool& is_valid);
 
 	template<typename _Tp>
-	inline void lua_push(lua_State* L, const cv::Size_<_Tp>& rect);
+	void lua_push(lua_State* L, const cv::Size_<_Tp>& rect);
 
 
 	// ================================
@@ -93,9 +93,9 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename _Tp, int cn>
-	inline cv::Vec<_Tp, cn> lua_to(lua_State* L, int index, cv::Vec<_Tp, cn>*, bool& is_valid);
+	cv::Vec<_Tp, cn> lua_to(lua_State* L, int index, cv::Vec<_Tp, cn>*, bool& is_valid);
 
 	template<typename _Tp, int cn>
-	inline void lua_push(lua_State* L, const cv::Vec<_Tp, cn>& vec);
+	void lua_push(lua_State* L, const cv::Vec<_Tp, cn>& vec);
 
 }

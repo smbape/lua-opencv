@@ -60,9 +60,7 @@
 # if (defined _WIN32 || defined WINCE || defined __CYGWIN__) && defined(LUAAPI_EXPORTS)
 #   define LUA_EXPORTS __declspec(dllexport)
 # elif defined __GNUC__ && __GNUC__ >= 4 && (defined(LUAAPI_EXPORTS) || defined(__APPLE__))
-#   define LUA_EXPORTS __attribute__ ((visibility ("default")))
-# elif defined __clang__ 
-#   define LUA_EXPORTS __attribute__ ((visibility ("default")))
+#   define LUA_EXPORTS __attribute__ ((visibility ("default"), used))
 # else
 #   define LUA_EXPORTS
 # endif

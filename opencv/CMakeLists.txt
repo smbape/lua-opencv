@@ -233,7 +233,7 @@ if (WIN32)
 
         if (WITH_CUDA)
             if (ENABLE_EXPERIMENTAL_WIDE_CHAR)
-                set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS} --diag-suppress 767)
+                set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS} --diag-suppress=767)
             endif()
         endif()
     endif()

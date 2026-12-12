@@ -383,7 +383,8 @@ With Git Bash, download and extract the library with the following commands
 
 ```sh
 curl -L https://github.com/smbape/luarocks-binaries/releases/download/v0.0.1/opencv_lua-5.0.0luajit2.1-1.win32-x86_64.rock -o opencv_lua-5.0.0luajit2.1-1.win32-x86_64.rock
-unzip -d third_party -o opencv_lua-5.0.0luajit2.1-1.win32-x86_64.rock 'lib/**'
+mkdir -p third_party
+/c/Windows/System32/tar.exe -xf opencv_lua-5.0.0luajit2.1-1.win32-x86_64.rock -C third_party lib
 ```
 
 #### Linux

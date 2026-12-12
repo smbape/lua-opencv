@@ -1,7 +1,14 @@
 const process = require("node:process");
 const fs = require("node:fs");
 const os = require("node:os");
-const { spawn, spawnSync } = require("node:child_process");
+const {
+    spawn,
+    spawnShellSync,
+    unixEscape,
+    unixCmd,
+    unixPath,
+    unixEnv
+} = require("../generator/child_process-extra");
 const sysPath = require("node:path");
 const eachOfLimit = require("async/eachOfLimit");
 const waterfall = require("async/waterfall");
@@ -13,18 +20,6 @@ const exeSuffix = os.platform() === "win32" ? ".exe" : "";
 const WORKSPACE_ROOT = process.env.WORKSPACE_ROOT ? sysPath.resolve(process.env.WORKSPACE_ROOT) : sysPath.resolve(__dirname, "..");
 const LUAROCKS_BINDIR = process.env.LUAROCKS_BINDIR ? sysPath.resolve(process.env.LUAROCKS_BINDIR) : sysPath.join(WORKSPACE_ROOT, "luarocks");
 const luarocks = sysPath.join(LUAROCKS_BINDIR, `luarocks${ batchSuffix }`);
-
-const spawnShellSync = (cmd, args, options = {}) => {
-    // https://nodejs.org/docs/latest-v18.x/api/child_process.html#spawning-bat-and-cmd-files-on-windows
-    if (os.platform() === "win32" && (cmd.endsWith(".bat") || cmd.endsWith(".cmd"))) {
-        if (cmd.includes(" ")) {
-            cmd = `"${ cmd }"`;
-        }
-        options.shell = true;
-    }
-
-    return spawnSync(cmd, args, options);
-};
 
 const lua_interpreter = spawnShellSync(luarocks, ["config", "lua_interpreter"]).stdout.toString().trim();
 const LUA_BINDIR = spawnShellSync(luarocks, ["config", "variables.LUA_BINDIR"]).stdout.toString().trim();
@@ -85,35 +80,6 @@ const config = {
     },
 };
 
-const unixPath = path => {
-    return path.replaceAll("\\", "/").replace(/^(\w+):/, (match, drive) => {
-        return `/${ drive.toLowerCase() }`;
-    });
-};
-
-const unixEscape = (arg, verbatim = true) => {
-    if (verbatim && os.platform() === "win32" && arg[0] === "/" && arg[1] !== "/") {
-        arg = `/${ arg }`;
-    }
-
-    if (/[^\w/=.-]/.test(arg)) {
-        arg = `'${ arg.replaceAll("'", "'\\''") }'`;
-    }
-
-    return arg;
-};
-
-const unixEnv = (key, value) => {
-    if (os.platform() === "win32" && key === "PATH") {
-        value = value.split(sysPath.delimiter).map(unixPath).join(":");
-    }
-    return `${ key }=${ unixEscape(value, false) }`;
-};
-
-const unixCmd = argv => {
-    return argv.map(arg => unixEscape(arg)).join(" ");
-};
-
 const run = (file, env, options, next) => {
     const { BUILD_TYPE, OPENCV_BUILD_TYPE } = options.env;
     if (BUILD_TYPE && BUILD_TYPE !== env.BUILD_TYPE || OPENCV_BUILD_TYPE && OPENCV_BUILD_TYPE !== env.OPENCV_BUILD_TYPE) {
@@ -160,14 +126,12 @@ const run = (file, env, options, next) => {
     }
 
     const cmd = [keys.map(key => unixEnv(key, env[key])).join(" "), unixCmd(args.flat())].join(" ");
+    console.log(cmd);
 
     if (options.bash) {
-        console.log(cmd);
         next(null, 0);
         return;
     }
-
-    console.log(cmd);
 
     const opts = {
         stdio: options.stdio,

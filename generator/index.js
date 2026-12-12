@@ -26,7 +26,6 @@ const getOptions = output => {
         variantTypeReg: /(?:<cv::Ptr)/,
         shared_ptr: "cv::Ptr",
         make_shared: "cv::makePtr",
-        exception: "cv::Exception",
         Any: "::LUA_MODULE_NAME::Object",
         AnyObject: "::LUA_MODULE_NAME::Object",
         argc: "__argc__",

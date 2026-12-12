@@ -68,7 +68,7 @@ if (NOT SKIP_bindings_generation)
     set(ENV{CMAKE_BINARY_DIR} "${CMAKE_BINARY_DIR}")
     set(ENV{Python3_EXECUTABLE} "${Python3_EXECUTABLE}")
     execute_process(
-        COMMAND "${NODE_EXECUTABLE}" --unhandled-rejections=strict --trace-uncaught --trace-warnings generator/index.js
+        COMMAND "${NODE_EXECUTABLE}" --trace-uncaught --trace-warnings generator/index.js
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
         COMMAND_ECHO STDERR
         COMMAND_ERROR_IS_FATAL ANY
@@ -221,21 +221,46 @@ if (WIN32 AND CMAKE_GENERATOR STREQUAL "Ninja")
     target_compile_definitions(${target_name} PRIVATE _WINDLL)
 endif()
 
+# Check for undefined symbols in linux
+# If we use -Wl,--no-undefined, the generated shared library will look for lua symbols,
+# which it will not found because we do not link against the lua library to allow different lua libraries name (luajit and lua).
+# Instead, we build an empty executable that link against the generated shared libray and the lua library,
+# and we check for undefined symbols in shared libraries  linked against with -Wl,--no-allow-shlib-undefined.
+# -Wl,--no-as-needed will keep the generated shared library wether our executable uses it's symbols or not
+if (UNIX AND NOT APPLE)
+    set(link_check_target link_check_${target_name})
+
+    set(link_check_source "${CMAKE_CURRENT_BINARY_DIR}/link_check_target.c")
+    if(NOT EXISTS "${link_check_source}")
+        file(WRITE "${link_check_source}" "int main(void) { return 0; }\n")
+    endif()
+
+    add_executable(${link_check_target} "${link_check_source}")
+    add_dependencies(${link_check_target} ${target_name})
+
+    # The module is given as "-Wl,<path>": a bare path would be rewritten by CMake into
+    # "-L<dir> -l<name>", which looks for lib<name>.so and misses our unprefixed module.
+    target_link_libraries(${link_check_target} PRIVATE
+        -Wl,--no-allow-shlib-undefined
+        -Wl,--no-as-needed "-Wl,$<TARGET_FILE:${target_name}>"
+        ${LUA_LIBRARIES}
+    )
+endif()
+
 # ===============
 # OpenCV Lua Install
 # ===============
 if (WITH_LUA_ROCKS)
-    file(RELATIVE_PATH INST_LIBDIR "${CMAKE_INSTALL_PREFIX}" "${LUA_INSTALL_LIBDIR}")
-    file(RELATIVE_PATH INST_LUADIR "${CMAKE_INSTALL_PREFIX}" "${LUA_INSTALL_LUADIR}")
-
-    set(LIBRAY_DESTINATION "${INST_LIBDIR}")
-    set(ARCHIVE_DESTINATION "${INST_LIBDIR}/${target_name}/devel/lib")
-    set(CMAKE_CONFIG_DESTINATION "${INST_LIBDIR}/${target_name}/devel/lib/cmake")
-    set(LUAMOD_DESTINATION "${INST_LUADIR}")
+    set(LIBRAY_DESTINATION "${LUA_INSTALL_LIBDIR}")
+    set(ARCHIVE_DESTINATION "${LUA_INSTALL_LIBDIR}/${target_name}/devel/lib")
+    set(CMAKE_CONFIG_INSTALL_PATH "${LUA_INSTALL_LIBDIR}/${target_name}/devel/lib/cmake")
+    cmake_path(RELATIVE_PATH CMAKE_CONFIG_INSTALL_PATH BASE_DIRECTORY "${LUA_INSTALL_PREFIX}" OUTPUT_VARIABLE CMAKE_CONFIG_DESTINATION)
+    set(LUAMOD_DESTINATION "${LUA_INSTALL_LUADIR}")
 else()
     set(LIBRAY_DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     set(ARCHIVE_DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     set(CMAKE_CONFIG_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake")
+    set(CMAKE_CONFIG_INSTALL_PATH "${CMAKE_INSTALL_LIBDIR}/cmake")
     set(LUAMOD_DESTINATION "lua")
 endif()
 
@@ -243,6 +268,7 @@ endif()
 
 set(PACKAGE_NAME OpenCVLua)
 set(TARGET_EXPORT_NAME ${PACKAGE_NAME}Targets)
+set(CMAKE_CONFIG_INSTALL_PATH "${CMAKE_CONFIG_INSTALL_PATH}/${PACKAGE_NAME}")
 set(CMAKE_CONFIG_DESTINATION "${CMAKE_CONFIG_DESTINATION}/${PACKAGE_NAME}")
 
 install(TARGETS ${target_name}
@@ -250,13 +276,13 @@ install(TARGETS ${target_name}
     LIBRARY DESTINATION "${LIBRAY_DESTINATION}"
     RUNTIME DESTINATION "${LIBRAY_DESTINATION}"
     ARCHIVE DESTINATION "${ARCHIVE_DESTINATION}"
-    INCLUDES DESTINATION "${OPENCV_INCLUDE_INSTALL_PATH}"
+    INCLUDES DESTINATION "${OPENCV_INCLUDES_DESTINATION}"
 )
 
 install(EXPORT ${TARGET_EXPORT_NAME}
     FILE "${TARGET_EXPORT_NAME}.cmake"
     NAMESPACE ${target_name}::
-    DESTINATION "${CMAKE_CONFIG_DESTINATION}"
+    DESTINATION "${CMAKE_CONFIG_INSTALL_PATH}"
 )
 
 include(CMakePackageConfigHelpers)
@@ -278,7 +304,7 @@ write_basic_package_version_file(
 install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_NAME}Config.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_NAME}ConfigVersion.cmake"
-    DESTINATION "${CMAKE_CONFIG_DESTINATION}"
+    DESTINATION "${CMAKE_CONFIG_INSTALL_PATH}"
 )
 
 export(EXPORT ${TARGET_EXPORT_NAME}
@@ -348,11 +374,19 @@ install(CODE "
 set(TARGET_EXPORT_NAME ${TARGET_EXPORT_NAME})
 set(LIBRAY_DESTINATION ${LIBRAY_DESTINATION})
 set(ARCHIVE_DESTINATION ${ARCHIVE_DESTINATION})
+set(CMAKE_CONFIG_INSTALL_PATH ${CMAKE_CONFIG_INSTALL_PATH})
 set(CMAKE_CONFIG_DESTINATION ${CMAKE_CONFIG_DESTINATION})
 set(LUAMOD_DESTINATION ${LUAMOD_DESTINATION})
 ")
 
 if (WITH_LUA_ROCKS)
+    set(repair_VARIABLES
+        "set(LUA_INSTALL_PREFIX ${LUA_INSTALL_PREFIX})"
+        "set(LUA_INSTALL_LIBDIR ${LUA_INSTALL_LIBDIR})"
+        "set(LUA_INSTALL_LUADIR ${LUA_INSTALL_LUADIR})"
+    )
+    list(JOIN repair_VARIABLES "\n  " repair_VARIABLES)
+    install(CODE "${repair_VARIABLES}")
     install(SCRIPT "export_targets_repair.cmake")
 endif()
 

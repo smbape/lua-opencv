@@ -26,11 +26,17 @@ function(save_variable lines_output_var variable_name)
 endfunction()
 
 if (WITH_LUA_ROCKS)
-    set(OPENCV_INCLUDE_INSTALL_PATH "lib/opencv_lua/devel/include" CACHE STRING "Include directory destination")
-    set(OPENCV_LICENSES_INSTALL_PATH "lib/opencv_lua/licenses" CACHE STRING "Licenses directory destination")
+    set(OPENCV_INCLUDE_INSTALL_PATH "${LUA_INSTALL_LIBDIR}/opencv_lua/devel/include" CACHE PATH "Include directory install path" FORCE)
+
+    cmake_path(RELATIVE_PATH OPENCV_INCLUDE_INSTALL_PATH BASE_DIRECTORY "${LUA_INSTALL_PREFIX}" OUTPUT_VARIABLE OPENCV_INCLUDES_DESTINATION)
+    set(OPENCV_INCLUDES_DESTINATION "${OPENCV_INCLUDES_DESTINATION}"
+        CACHE PATH "Include directory destination" FORCE)
+
+    set(OPENCV_LICENSES_INSTALL_PATH "${LUA_INSTALL_LIBDIR}/opencv_lua/licenses" CACHE PATH "Licenses directory install path" FORCE)
 else()
-    set(OPENCV_INCLUDE_INSTALL_PATH "${CMAKE_INSTALL_INCLUDEDIR}" CACHE STRING "Include directory destination")
-    set(OPENCV_LICENSES_INSTALL_PATH "${CMAKE_INSTALL_DATAROOTDIR}/licenses/opencv5" CACHE STRING "Licenses directory destination")
+    set(OPENCV_INCLUDE_INSTALL_PATH "${CMAKE_INSTALL_INCLUDEDIR}" CACHE PATH "Include directory install path")
+    set(OPENCV_INCLUDES_DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" CACHE PATH "Include directory destination")
+    set(OPENCV_LICENSES_INSTALL_PATH "${CMAKE_INSTALL_DATAROOTDIR}/licenses/opencv5" CACHE PATH "Licenses directory install path")
 endif()
 
 if (WITH_LUA_ROCKS AND (NOT WIN32) AND (NOT DEFINED WITH_GTK) AND (NOT DEFINED WITH_QT))

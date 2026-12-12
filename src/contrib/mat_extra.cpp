@@ -10,7 +10,7 @@ namespace {
 	using byte = unsigned char;
 
 	template<typename... Args>
-	inline int mat_at(lua_State* L, const cv::Mat& m, Args&&... args) {
+	int mat_at(lua_State* L, const cv::Mat& m, Args&&... args) {
 		switch (m.depth()) {
 		case CV_8U:
 			lua_push(L, m.at<uint8_t>(std::forward<Args>(args)...));
@@ -55,7 +55,7 @@ namespace {
 	}
 
 	template<typename... Args>
-	inline void mat_set_at(lua_State* L, cv::Mat& m, double value, Args&&... args) {
+	void mat_set_at(lua_State* L, cv::Mat& m, double value, Args&&... args) {
 		switch (m.depth()) {
 		case CV_8U:
 			m.at<uint8_t>(std::forward<Args>(args)...) = static_cast<uint8_t>(value);
@@ -222,7 +222,7 @@ namespace {
 	}
 
 	template<typename... Args>
-	inline void setScalar(lua_State* L, cv::Mat& self, const cv::Mat& value, Args&&... args) {
+	void setScalar(lua_State* L, cv::Mat& self, const cv::Mat& value, Args&&... args) {
 		if (value.channels() * value.total() != 1) {
 			LUAL_MODULE_ERROR(L, "value must be a scalar");
 		}
@@ -230,12 +230,12 @@ namespace {
 	}
 
 	template<typename... Args>
-	inline void setScalar(lua_State* L, cv::Mat& self, const double value, Args&&... args) {
+	void setScalar(lua_State* L, cv::Mat& self, const double value, Args&&... args) {
 		::mat_set_at(L, self, value, std::forward<Args>(args)...);
 	}
 
 	template<typename _Tp>
-	inline const std::string join(_Tp* elements, size_t size, const std::string& separator = ",") {
+	const std::string join(_Tp* elements, size_t size, const std::string& separator = ",") {
 		std::ostringstream o;
 		for (size_t i = 0; i < size; i++) {
 			if (i != 0) {
@@ -289,7 +289,7 @@ namespace {
 	}
 
 	template<typename _Tm>
-	inline std::vector<int> _shape(const _Tm& self) {
+	std::vector<int> _shape(const _Tm& self) {
 		const auto& size = self.size;
 		const auto layout = size.layout;
 		auto shape = size.vec();
@@ -300,7 +300,7 @@ namespace {
 	}
 
 	template<typename _Tm>
-	inline void _createFromArray(lua_State* L, const Table& array, int type, _Tm& result) {
+	void _createFromArray(lua_State* L, const Table& array, int type, _Tm& result) {
 		std::vector<double> values;
 		std::vector<int> sizes;
 		std::vector<int> indexes;
@@ -343,7 +343,7 @@ namespace {
 	}
 
 	template<typename _Tp, typename _Tm>
-	inline int _pushtable(lua_State* L, const _Tm& _self, bool nested) {
+	int _pushtable(lua_State* L, const _Tm& _self, bool nested) {
 		lua_newtable(L);
 		if (_self.empty()) {
 			return 1;
@@ -450,7 +450,7 @@ namespace {
 	}
 
 	template<typename _Tm>
-	inline int _pushtable(lua_State* L, const _Tm& self, bool nested) {
+	int _pushtable(lua_State* L, const _Tm& self, bool nested) {
 		switch (self.depth()) {
 		case CV_8U:
 			return _pushtable<uint8_t, _Tm>(L, self, nested);

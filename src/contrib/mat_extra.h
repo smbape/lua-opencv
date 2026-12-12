@@ -32,7 +32,7 @@ namespace cvextra {
 	extern cv::Range Ellipsis;
 
 	template<typename... Args>
-	inline double mat_at(const cv::Mat& m, Args&&... args) {
+	double mat_at(const cv::Mat& m, Args&&... args) {
 		switch (m.depth()) {
 		case CV_8U:
 			return m.at<uint8_t>(std::forward<Args>(args)...);
@@ -64,7 +64,7 @@ namespace cvextra {
 	}
 
 	template<typename... Args>
-	inline void mat_set_at(cv::Mat& m, double value, Args&&... args) {
+	void mat_set_at(cv::Mat& m, double value, Args&&... args) {
 		switch (m.depth()) {
 		case CV_8U:
 			m.at<uint8_t>(std::forward<Args>(args)...) = static_cast<uint8_t>(value);
@@ -108,7 +108,7 @@ namespace cvextra {
 	}
 
 	template<typename... Args>
-	inline cv::Point2d mat_Point_at(const cv::Mat& m, Args&&... args) {
+	cv::Point2d mat_Point_at(const cv::Mat& m, Args&&... args) {
 		using namespace cv;
 
 		switch (m.depth()) {

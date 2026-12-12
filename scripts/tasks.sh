@@ -446,11 +446,11 @@ function stash_push() {
 }
 
 function tidy() {
-    node --trace-uncaught --unhandled-rejections=strict ../${ESLINT_CONFIG_PROJECT}/node_modules/eslint/bin/eslint.js --config=../${ESLINT_CONFIG_PROJECT}/.eslintrc --fix 'generator/**/*.js' 'scripts/**/*.js'
+    node --trace-uncaught ../${ESLINT_CONFIG_PROJECT}/node_modules/eslint/bin/eslint.js --config=../${ESLINT_CONFIG_PROJECT}/.eslintrc --fix 'generator/**/*.js' 'scripts/**/*.js'
 }
 
 function doctoc() {
-    node --trace-uncaught --unhandled-rejections=strict node_modules/doctoc/doctoc.js *.md docs/*.md && \
+    node --trace-uncaught node_modules/doctoc/doctoc.js *.md docs/*.md && \
     git add --renormalize .
 }
 
@@ -486,7 +486,7 @@ function new_version_rollback() {
             continue=1
         fi
 
-        version="$(node --trace-uncaught --unhandled-rejections=strict -pe "require('./package').version")"
+        version="$(node --trace-uncaught -pe "require('./package').version")"
         if [ "$msg" == "$version" ]; then
             if [ $found_version -eq 0 ]; then
                 found_version=1
@@ -516,6 +516,7 @@ function update_new_version() {
 
     local new_version="${1:-${NEW_VERSION:-"${NEW_VERSION_DEFAULT}"}}"
     git stash pop && \
+    node --trace-uncaught scripts/version.js && \
     perl -MTime::HiRes=utime -0 -ne 'chomp; my ($atime, $mtime, $file) = split(/ /, $_, 3); utime $atime, $mtime, $file;' < "$times_file" || return $?
 
     for ifile in $(git diff --diff-filter=d --name-only HEAD --); do
@@ -615,7 +616,7 @@ function prepublish_any() {
     local _PATH="$PATH"
     source scripts/vcvars_restore_end.sh
 
-    time PATH="$_PATH" node --trace-uncaught --unhandled-rejections=strict scripts/prepublish.js --pack --lua-versions "${LUA_VERSIONS}" --branch "${GIT_BRANCH}" --keep-source -DENABLE_REPAIR=ON "$@" && \
+    time PATH="$_PATH" node --trace-uncaught scripts/prepublish.js --pack --pack-source-rockspec --lua-versions "${LUA_VERSIONS}" --branch "${GIT_BRANCH}" -DENABLE_REPAIR=ON "$@" && \
     time PATH="$_PATH" ./build${SCRIPT_SUFFIX} -DLua_VERSION=luajit-2.1 --target luajit --install && \
     time PATH="$_PATH" ./build${SCRIPT_SUFFIX} -DLua_VERSION=luajit-2.1 --target luarocks
 }
@@ -634,7 +635,7 @@ function prepublish_windows() {
         mkdir -p out/prepublish && \
         cmd.exe //c mklink //j "$(cygpath -w "${PWD}/out/prepublish/server")" "$(cygpath -w "${PWD}/../luarocks-binaries")" || return $?
     fi
-    DIST_VERSION=${DIST_VERSION} prepublish_any "$@"
+    prepublish_any "$@"
 }
 
 function reset_luarocks() {
@@ -865,10 +866,10 @@ make_available_nvs && nvs add 16 && nvs use 16 && \
 open_git_project file:///mnt/sources/lua-'"${PROJECT_ID}"' /io/'"${PROJECT_ID}"'-lua || exit $?
 [ -d node_modules ] || npm ci || exit $?
 test -e out/prepublish && find out/prepublish/ -mindepth 5 -maxdepth 5 -type f -name lockfile.lfs -delete
-node --trace-uncaught --unhandled-rejections=strict scripts/prepublish.js \
+node --trace-uncaught scripts/prepublish.js \
     --branch '"'${GIT_BRANCH}'"' \
-    --keep-source \
     --pack \
+    --pack-source-rockspec \
     --lua-versions '"'${LUA_VERSIONS}'"' \
     --server=/mnt/sources/lua-'"${PROJECT_ID}"'/out/prepublish/server \
     --binary \
@@ -930,7 +931,8 @@ open_git_project "file://${projectDir}" "${WORKING_DIRECTORY}/lua-'"${PROJECT_ID
 
 TMPDIR="${WORKING_DIRECTORY}/tmp" \
 PATH="$_PATH" \
-node --trace-uncaught --unhandled-rejections=strict scripts/prepublish.js \
+VCPKG_VISUAL_STUDIO_PATH="${VSINSTALLDIR:0:-1}" \
+node --trace-uncaught scripts/prepublish.js \
     --branch '"'${GIT_BRANCH}'"' \
     --pack \
     --server="${WORKING_DIRECTORY}/server" \
@@ -944,6 +946,7 @@ node --trace-uncaught --unhandled-rejections=strict scripts/prepublish.js \
     -DBUILD_contrib=ON \
     -DWITH_FREETYPE=ON \
     -DWITH_CUDA=ON \
+    -DENABLE_CUDA_FIRST_CLASS_LANGUAGE=ON \
     -DWITH_CUDNN=ON \
     -DOPENCV_DNN_CUDA=ON \
     -DCUDA_ARCH_BIN=$(nvidia-smi --query-gpu=compute_cap --format=csv | sed /compute_cap/d)
@@ -1057,7 +1060,7 @@ open_git_project "file://${projectDir}" "${WORKING_DIRECTORY}/lua-'"${PROJECT_ID
 
 find out/prepublish/ -mindepth 5 -maxdepth 5 -type f -name lockfile.lfs -delete
 
-node --trace-uncaught --unhandled-rejections=strict scripts/prepublish.js \
+node --trace-uncaught scripts/prepublish.js \
     --branch '"'${GIT_BRANCH}'"' \
     --pack \
     --server="${WORKING_DIRECTORY}/server" \
@@ -1072,6 +1075,7 @@ node --trace-uncaught --unhandled-rejections=strict scripts/prepublish.js \
     -DBUILD_contrib=ON \
     -DWITH_FREETYPE=ON \
     -DWITH_CUDA=ON \
+    -DENABLE_CUDA_FIRST_CLASS_LANGUAGE=ON \
     -DWITH_CUDNN=ON \
     -DOPENCV_DNN_CUDA=ON \
     -DCUDA_ARCH_BIN=$(nvidia-smi --query-gpu=compute_cap --format=csv | sed /compute_cap/d)'
@@ -1209,6 +1213,7 @@ function build_windows_debug() {
 
     time \
     PATH="$_PATH" \
+    VCPKG_VISUAL_STUDIO_PATH="${VSINSTALLDIR:0:-1}" \
     ./build${SCRIPT_SUFFIX} -d "-DLua_VERSION=${version}" --install \
         -DENABLE_REPAIR=ON \
         -DDELVEWHEEL_exclude="cublas*;cudnn*;cufft*;nvcuda*;nvcuvid*;nvidia*;npp*;nvEncodeAPI*; " \
@@ -1217,6 +1222,7 @@ function build_windows_debug() {
         -DWITH_FREETYPE=ON \
         -DENABLE_EXPERIMENTAL_WIDE_CHAR=ON \
         -DWITH_CUDA=ON \
+        -DENABLE_CUDA_FIRST_CLASS_LANGUAGE=ON \
         -DWITH_CUDNN=ON \
         -DOPENCV_DNN_CUDA=ON \
         -DCUDA_ARCH_BIN=$(nvidia-smi --query-gpu=compute_cap --format=csv | sed /compute_cap/d) \
@@ -1247,6 +1253,7 @@ time \
     -DBUILD_contrib=ON \
     -DWITH_FREETYPE=ON \
     -DWITH_CUDA=ON \
+    -DENABLE_CUDA_FIRST_CLASS_LANGUAGE=ON \
     -DWITH_CUDNN=ON \
     -DOPENCV_DNN_CUDA=ON \
     -DCUDA_ARCH_BIN=$(nvidia-smi --query-gpu=compute_cap --format=csv | sed /compute_cap/d)'
@@ -1442,7 +1449,7 @@ fi
 
 MODELS_PATH="${projectDir}/out/test/.models" \
 PYTHON_VENV_PATH="${CWD}/out/test/.venv" \
-node --trace-uncaught --unhandled-rejections=strict scripts/test.js --Release'
+node --trace-uncaught scripts/test.js --Release'
 
     local rock_type=$1; shift
 
@@ -1707,7 +1714,7 @@ function test_debug_windows() {
     local script='
 MODELS_PATH="${PWD}/out/test/.models" \
 PYTHON_VENV_PATH="${PWD}/out/test/.venv" \
-node --trace-uncaught --unhandled-rejections=strict scripts/test.js --Debug'
+node --trace-uncaught scripts/test.js --Debug'
 
     for arg in "$@"; do
         script="$script $arg"
@@ -1725,7 +1732,7 @@ function test_debug_wsl() {
 source scripts/wsl_init.sh || exit $?
 MODELS_PATH="${projectDir}/out/test/.models" \
 PYTHON_VENV_PATH="${PWD}/out/test/.venv" \
-node --trace-uncaught --unhandled-rejections=strict scripts/test.js --Debug'
+node --trace-uncaught scripts/test.js --Debug'
 
     for arg in "$@"; do
         script="$script $arg"

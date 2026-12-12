@@ -1,4 +1,4 @@
-const { spawn } = require("node:child_process");
+const { spawnExec } = require("../generator/child_process-extra");
 const sysPath = require("node:path");
 const fs = require("fs-extra");
 const os = require("node:os");
@@ -7,92 +7,31 @@ const waterfall = require("async/waterfall");
 const prepublishRoot = sysPath.resolve(__dirname, "..", "out", "prepublish");
 const wrapperSuffix = os.platform() === "win32" ? ".bat" : "";
 const shellSuffix = os.platform() === "win32" ? ".bat" : ".sh";
+const pkgName = require("../package.json").name;
 
-const unixEscape = (arg, verbatim = true) => {
-    if (verbatim && os.platform() === "win32" && arg[0] === "/" && arg[1] !== "/") {
-        arg = `/${ arg }`;
+const addCMakeVariables = async (scmRockSpec, variables, modifier) => {
+    const buffer = await fs.readFile(scmRockSpec);
+
+    let rockspec = buffer.toString();
+
+    if (variables.length !== 0) {
+        const iend = rockspec.indexOf("LUA_INCDIR");
+        const istart = rockspec.lastIndexOf("\n", iend) + 1;
+        const indent = " ".repeat(iend - istart);
+        rockspec = rockspec.replace("LUA_INCDIR = \"$(LUA_INCDIR)\",", `LUA_INCDIR = "$(LUA_INCDIR)",\n${ indent }${ variables.join(`,\n${ indent }`) },`);
     }
 
-    if (/[^\w/=.-]/.test(arg)) {
-        arg = `'${ arg.replaceAll("'", "'\\''") }'`;
+    if (typeof modifier === "function") {
+        rockspec = modifier(rockspec);
     }
 
-    return arg;
-};
-
-const unixCmd = argv => {
-    return argv.map(arg => unixEscape(arg)).join(" ");
-};
-
-const spawnExec = (cmd, args, options, next) => {
-    options = Object.assign({}, options);
-
-    // https://nodejs.org/docs/latest-v18.x/api/child_process.html#spawning-bat-and-cmd-files-on-windows
-    if (os.platform() === "win32" && (cmd.endsWith(".bat") || cmd.endsWith(".cmd"))) {
-        if (cmd.includes(" ")) {
-            cmd = `"${ cmd }"`;
-        }
-        options.shell = true;
-    }
-
-    console.log([cmd, unixCmd(args.flat())].join(" "));
-
-    const {stdio} = options;
-
-    if (stdio === "tee") {
-        options.stdio = ["inherit", "pipe", "pipe"];
-    }
-
-    const stdout = Object.assign([], {
-        nread: 0
-    });
-
-    const stderr = Object.assign([], {
-        nread: 0
-    });
-
-    let err = false;
-
-    const child = spawn(cmd, args, options);
-
-    child.on("error", _err => {
-        err = true;
-        next(_err);
-    });
-
-    child.on("close", code => {
-        if (err) {
-            return;
-        }
-
-        if (stdio === "pipe" || stdio === "tee") {
-            next(code, Buffer.concat(stdout, stdout.nread), Buffer.concat(stderr, stderr.nread));
-        } else {
-            next(code);
-        }
-    });
-
-    if (stdio === "pipe" || stdio === "tee") {
-        child.stdout.on("data", chunk => {
-            stdout.push(chunk);
-            stdout.nread += chunk.length;
-            process.stdout.write(chunk);
-        });
-
-        child.stderr.on("data", chunk => {
-            stderr.push(chunk);
-            stderr.nread += chunk.length;
-            process.stderr.write(chunk);
-        });
-    }
+    return fs.writeFile(scmRockSpec, rockspec);
 };
 
 const prepublish = (target, version, options, next) => {
-    const { name, cmake_build_args, branch } = options;
+    const { name } = options;
     const workspaceRoot = sysPath.join(prepublishRoot, "build");
     const projectRoot = sysPath.join(workspaceRoot, name);
-    const originalRockSpec = sysPath.join(projectRoot, "luarocks", "opencv_lua-scm-1.rockspec");
-    const scmRockSpec = name !== "opencv_lua" ? sysPath.join(projectRoot, `${ name }-scm-1.rockspec`) : originalRockSpec;
 
     waterfall([
         next => {
@@ -106,6 +45,7 @@ const prepublish = (target, version, options, next) => {
         },
 
         (exists, next) => {
+            const { branch } = options;
             const tasks = [];
             const origin = sysPath.resolve(__dirname, "..");
 
@@ -131,32 +71,82 @@ const prepublish = (target, version, options, next) => {
                 ]);
             }
 
-            const keepSource = cmake_build_args.length === 0 || !version && options["keep-source"];
+            eachOfLimit(tasks, 1, (job, icmd, next) => {
+                if (typeof job === "function") {
+                    job(next);
+                    return;
+                }
 
-            if (name !== "opencv_lua" || !keepSource) {
-                tasks.push(async next => {
-                    if (originalRockSpec !== scmRockSpec) {
-                        await fs.copy(originalRockSpec, scmRockSpec);
+                const [cmd, args] = job;
+
+                spawnExec(cmd, args, {
+                    stdio: "inherit",
+                    cwd: projectRoot,
+                }, next);
+            }, next);
+        },
+
+        async () => {
+            const { cmake_build_args, cmake_rock_args } = options;
+
+            let pkgRockSpec = sysPath.join(projectRoot, "luarocks", `${ pkgName }-scm-1.rockspec`);
+
+            if (Array.isArray(cmake_rock_args) && cmake_rock_args.length !== 0) {
+                const newRockSpec = sysPath.join(projectRoot, "luarocks", "lua_modules", `${ pkgName }-scm-1.rockspec`);
+                await fs.copy(pkgRockSpec, newRockSpec);
+                await addCMakeVariables(newRockSpec, cmake_rock_args);
+                pkgRockSpec = newRockSpec;
+            }
+
+            const keepRockSpec = name === pkgName && cmake_build_args.length === 0;
+            const scmRockSpec = keepRockSpec ? pkgRockSpec : sysPath.join(projectRoot, `${ name }-scm-1.rockspec`);
+
+            if (!keepRockSpec) {
+                if (scmRockSpec !== pkgRockSpec) {
+                    await fs.copy(pkgRockSpec, scmRockSpec);
+                }
+                await addCMakeVariables(scmRockSpec, cmake_build_args, rockspec => rockspec.replaceAll(pkgName, name));
+            }
+
+            return [pkgRockSpec, scmRockSpec];
+        },
+
+        ([pkgRockSpec, scmRockSpec], next) => {
+            const luarocks = sysPath.join("luarocks", `luarocks${ wrapperSuffix }`);
+
+            const tasks = [];
+
+            if (version) {
+                tasks.push(...[
+                    [sysPath.join(projectRoot, `build${ shellSuffix }`), [`-DLua_VERSION=${ version }`, "--target", target, "--install"]],
+                    [sysPath.join(projectRoot, `build${ shellSuffix }`), [`-DLua_VERSION=${ version }`, "--target", "luarocks"]],
+                    [luarocks, ["config", "--scope", "project", "cmake_generator", "Ninja"]],
+                ]);
+            }
+
+            if (options.pack) {
+                const args = ["--trace-uncaught", sysPath.join("scripts", "pack.js"), "--rockspec", scmRockSpec];
+
+                if (version) {
+                    args.push("--lua-version", version);
+                } else {
+                    args.push("--source");
+                }
+
+                for (const key of ["server"]) {
+                    const prop = key.replaceAll("-", "_");
+                    if (options[prop]) {
+                        args.push(`--${ key }`, options[prop]);
                     }
-                    const buffer = await fs.readFile(scmRockSpec);
+                }
 
-                    let rockspec = buffer.toString();
+                if (options.pack_source_rockspec) {
+                    args.push("--package-rockspec", pkgRockSpec);
+                }
 
-                    if (name !== "opencv_lua") {
-                        rockspec = rockspec.replaceAll("opencv_lua", name);
-                    }
-
-                    if (!keepSource || name.endsWith("-contrib")) {
-                        const cmake_rock_args = keepSource && name.endsWith("-contrib") ? ["BUILD_contrib = \"ON\""] : cmake_build_args;
-                        const iend = rockspec.indexOf("LUA_INCDIR");
-                        const istart = rockspec.lastIndexOf("\n", iend) + 1;
-                        const indent = " ".repeat(iend - istart);
-                        rockspec = rockspec.replace("LUA_INCDIR = \"$(LUA_INCDIR)\",", `LUA_INCDIR = "$(LUA_INCDIR)",\n${ indent }${ cmake_rock_args.join(`,\n${ indent }`) },`);
-                    }
-
-                    await fs.writeFile(scmRockSpec, rockspec);
-                    next();
-                });
+                tasks.push(["node", args]);
+            } else if (version) {
+                tasks.push([luarocks, ["make", scmRockSpec]]);
             }
 
             eachOfLimit(tasks, 1, (job, icmd, next) => {
@@ -173,61 +163,49 @@ const prepublish = (target, version, options, next) => {
                 }, next);
             }, next);
         },
-
-        next => {
-            const luarocks = sysPath.join("luarocks", `luarocks${ wrapperSuffix }`);
-
-            const tasks = [];
-
-            if (version) {
-                tasks.push(...[
-                    [sysPath.join(projectRoot, `build${ shellSuffix }`), [`-DLua_VERSION=${ version }`, "--target", target, "--install"]],
-                    [sysPath.join(projectRoot, `build${ shellSuffix }`), [`-DLua_VERSION=${ version }`, "--target", "luarocks"]],
-                    [luarocks, ["config", "--scope", "project", "cmake_generator", "Ninja"]],
-                ]);
-
-                if (os.platform() !== "win32") {
-                    tasks.push([luarocks, ["config", "--scope", "project", "cmake_build_args", "--", `-j${ os.cpus().length }`]]);
-                }
-
-                tasks.push([luarocks, ["make", scmRockSpec]]);
-            }
-
-            if (options.pack) {
-                const args = ["--trace-uncaught", "--unhandled-rejections=strict", sysPath.join("scripts", "pack.js"), version ? "--binary" : "--source", "--rockspec", scmRockSpec];
-
-                if (options.server) {
-                    args.push("--server", options.server);
-                }
-
-                tasks.push(["node", args]);
-            }
-
-            eachOfLimit(tasks, 1, ([cmd, args], icmd, next) => {
-                spawnExec(cmd, args, {
-                    stdio: "inherit",
-                    cwd: projectRoot,
-                    env: process.env
-                }, next);
-            }, next);
-        },
     ], next);
 };
 
+const setDefaults = options => {
+    if (!options.name) {
+        options.name = pkgName;
+    }
+
+    if (!options.server) {
+        options.server = process.env.LUAROCKS_SERVER ? sysPath.resolve(process.env.LUAROCKS_SERVER) : sysPath.join(prepublishRoot, "server");
+    }
+
+    if (!options.branch) {
+        options.branch = process.env.GIT_BRANCH || "main";
+    }
+
+    if (!options.source && !options.binary) {
+        options.source = true;
+        options.binary = true;
+    }
+
+    for (const prop of ["server"]) {
+        if (typeof options[prop] === "string") {
+            options[prop] = sysPath.resolve(options[prop]);
+        }
+    }
+};
+
 const options = {
-    name: "opencv_lua",
     cmake_build_args: [],
-    branch: process.env.GIT_BRANCH || "main",
-    server: process.env.LUAROCKS_SERVER ? sysPath.resolve(process.env.LUAROCKS_SERVER) : sysPath.join(prepublishRoot, "server"),
     contrib: true,
+};
+
+const getKeyProp = key => {
+    return key.replaceAll("-", "_");
 };
 
 const aliases = new Map([]);
 
 const optionValueKeys = new Set([
     "--pack",
+    "--pack-source-rockspec",
     "--source",
-    "--keep-source",
     "--binary",
     "--contrib",
 ]);
@@ -263,7 +241,7 @@ for (let i = 0; i < argv.length; i++) {
         if (value !== true) {
             throw new Error(`${ key } is a flag not, therefore, cannot have a value`);
         }
-        options[key.slice("--".length)] = value;
+        options[getKeyProp(key.slice("--".length))] = value;
         continue;
     }
 
@@ -271,25 +249,28 @@ for (let i = 0; i < argv.length; i++) {
         if (value !== true) {
             throw new Error(`${ key } is a flag not, therefore, cannot have a value`);
         }
-        options[key.slice("--no-".length)] = !value;
+        options[getKeyProp(key.slice("--no-".length))] = !value;
         continue;
     }
 
     if (oneValueKeys.has(key)) {
         if (eq === -1) {
-            value = argv[++i];
+            if (++i === argv.length) {
+                throw new Error(`Missing value for option ${ key }`);
+            }
+            value = argv[i];
         }
-        options[key.slice("--".length)] = value;
+        options[getKeyProp(key.slice("--".length))] = value;
         continue;
     }
 
     if (key === "-D") {
         if (++i === argv.length) {
-            throw new Error(`Unknown option ${ arg }`);
+            throw new Error("Missing definition key");
         }
 
         if (!argv[i].includes("=")) {
-            throw new Error(`Value missing for option ${ argv[i] }`);
+            throw new Error(`Missing value for option ${ argv[i] }`);
         }
 
         argv[i] = key + argv[i];
@@ -298,24 +279,41 @@ for (let i = 0; i < argv.length; i++) {
 
     if (key.startsWith("-D")) {
         if (eq === -1) {
-            value = argv[++i];
+            if (++i === argv.length) {
+                throw new Error(`Unknown option ${ arg }`);
+            }
+            value = argv[i];
         }
         const colon = key.indexOf(":");
         const arg_name = key.slice("-D".length, colon === -1 ? key.length : colon);
-        options.cmake_build_args.push(`${ arg_name } = "${ value.replaceAll("\"", "\\\"") }"`);
+        options.cmake_build_args.push(`${ arg_name } = ${ JSON.stringify(value) }`);
         continue;
     }
 
     throw new Error(`Unknown option ${ arg }`);
 }
 
-if (!options.source && !options.binary) {
-    options.source = true;
-    options.binary = true;
+setDefaults(options);
+
+const versions = options.lua_versions ? options.lua_versions.trim().split(/[\s,]+/) : [];
+const flavors = new Set([""]);
+
+if (options.contrib) {
+    flavors.add("contrib");
 }
 
-const versions = options["lua-versions"] ? options["lua-versions"].trim().split(/[\s,]+/) : [];
-const flavors = new Set([false, options.contrib]);
+const flavorConfigs = {
+    contrib: opts => {
+        opts.name += "-contrib";
+        opts.cmake_rock_args = ["BUILD_contrib = \"ON\""];
+    },
+};
+
+const setFlavor = (flavor, opts) => {
+    if (Object.hasOwn(flavorConfigs, flavor)) {
+        flavorConfigs[flavor](opts);
+    }
+};
 
 eachOfLimit([
     ["luajit", "luajit-2.1"],
@@ -331,13 +329,10 @@ eachOfLimit([
         return;
     }
 
-    eachOfLimit(flavors, 1, (contrib, j, next) => {
+    eachOfLimit(flavors, 1, (flavor, j, next) => {
         // Poor man deep copy
         const opts = JSON.parse(JSON.stringify(options));
-        if (contrib) {
-            opts.name += "-contrib";
-            opts.cmake_build_args.push("BUILD_contrib = \"ON\"");
-        }
+        setFlavor(flavor, opts);
         prepublish(target, version, opts, next);
     }, next);
 });

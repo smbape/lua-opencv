@@ -62,7 +62,7 @@ build = {
       LUA_INCDIR = "$(LUA_INCDIR)",
 
       -- install_variables
-      CMAKE_INSTALL_PREFIX = "$(PREFIX)",
+      LUA_INSTALL_PREFIX = "$(PREFIX)",
       LUA_INSTALL_LIBDIR = "$(LIBDIR)",
       LUA_INSTALL_LUADIR = "$(LUADIR)",
    },

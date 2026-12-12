@@ -200,6 +200,27 @@ namespace LUA_MODULE_NAME {
 
 
 	// ================================
+	// _Object
+	// ================================
+
+	template<>
+	bool lua_is_object<ObjectKind::Object>(lua_State* L, int index, Object*) {
+		index = lua_absindex(L, index);
+		return lua_gettop(L) >= index;
+	}
+
+	template<>
+	bool lua_is_object<ObjectKind::Table>(lua_State* L, int index, Table*) {
+		return lua_istable(L, index);
+	}
+
+	template<>
+	bool lua_is_object<ObjectKind::Function>(lua_State* L, int index, Function*) {
+		return lua_isfunction(L, index);
+	}
+
+
+	// ================================
 	// misc functions
 	// ================================
 
@@ -502,7 +523,7 @@ namespace {
 		lua_rawset(L, -3);
 	}
 
-	class MinArgError : public CallInfo::Error {
+	class MinArgError : public OverLoadCall::Error {
 	public:
 		MinArgError(int actual, int expected) : actual_(actual), expected_(expected) {
 			// Nothing to do
@@ -521,7 +542,7 @@ namespace {
 		int expected_;
 	};
 
-	class MaxArgError : public CallInfo::Error {
+	class MaxArgError : public OverLoadCall::Error {
 	public:
 		MaxArgError(int actual, int expected) : actual_(actual), expected_(expected) {
 			// Nothing to do
@@ -790,40 +811,40 @@ namespace LUA_MODULE_NAME {
 		return *static_cast<std::shared_ptr<LuaStateContext>*>(lua_touserdata(L, lua_upvalueindex(1)));
 	}
 
-	CallInfo::Error::Error(const char* message) : message_(message) {
+	OverLoadCall::Error::Error(const char* message) : message_(message) {
 		// Nothing to do
 	}
 
-	void CallInfo::Error::insert_into(std::ostringstream& buffer) const {
+	void OverLoadCall::Error::insert_into(std::ostringstream& buffer) const {
 		buffer << message_;
 	}
 
-	const char* CallInfo::Error::get_signature() {
+	const char* OverLoadCall::Error::get_signature() {
 		return signature_;
 	}
 
-	void CallInfo::Error::set_signature(const char* signature) {
+	void OverLoadCall::Error::set_signature(const char* signature) {
 		signature_ = signature;
 	}
 
-	CallInfo::MissingError::MissingError(const char* argname) : argname_(argname) {
+	OverLoadCall::MissingError::MissingError(const char* argname) : argname_(argname) {
 		// Nothing to do
 	}
 
-	void CallInfo::MissingError::insert_into(std::ostringstream& buffer) const {
+	void OverLoadCall::MissingError::insert_into(std::ostringstream& buffer) const {
 		buffer << "bad argument '" << argname_ << "' (argument is missing)";
 	}
 
-	CallInfo::TypeError::TypeError(lua_State* L, int index, const char* type) : L_(L), type_(type) {
+	OverLoadCall::TypeError::TypeError(lua_State* L, int index, const char* type) : L_(L), type_(type) {
 		lua_pushvalue(L, index);
 		ref_ = luaL_ref(L_, LUA_REGISTRYINDEX);
 	}
 
-	CallInfo::TypeError::~TypeError() {
+	OverLoadCall::TypeError::~TypeError() {
 		luaL_unref(L_, LUA_REGISTRYINDEX, ref_);
 	}
 
-	void CallInfo::TypeError::insert_into(std::ostringstream& buffer) const {
+	void OverLoadCall::TypeError::insert_into(std::ostringstream& buffer) const {
 		lua_rawgeti(L_, LUA_REGISTRYINDEX, ref_);
 		buffer << "bad argument ";
 		insert_description_into(buffer);
@@ -831,55 +852,55 @@ namespace LUA_MODULE_NAME {
 		lua_pop(L_, 1);
 	}
 
-	CallInfo::PositionalTypeError::PositionalTypeError(lua_State* L, int pos, int index, const char* type) : CallInfo::TypeError(L, index, type), pos_(pos) {
+	OverLoadCall::PositionalTypeError::PositionalTypeError(lua_State* L, int pos, int index, const char* type) : OverLoadCall::TypeError(L, index, type), pos_(pos) {
 		// Nothing to do
 	}
 
-	void CallInfo::PositionalTypeError::insert_description_into(std::ostringstream& buffer) const {
+	void OverLoadCall::PositionalTypeError::insert_description_into(std::ostringstream& buffer) const {
 		buffer << "#" << pos_;
 	}
 
-	CallInfo::KeywordTypeError::KeywordTypeError(lua_State* L, const char* argname, int index, const char* type) : CallInfo::TypeError(L, index, type), argname_(argname) {
+	OverLoadCall::KeywordTypeError::KeywordTypeError(lua_State* L, const char* argname, int index, const char* type) : OverLoadCall::TypeError(L, index, type), argname_(argname) {
 		// Nothing to do
 	}
 
-	void CallInfo::KeywordTypeError::insert_description_into(std::ostringstream& buffer) const {
+	void OverLoadCall::KeywordTypeError::insert_description_into(std::ostringstream& buffer) const {
 		buffer << "'" << std::string(argname_) << "'";
 	}
 
-	CallInfo::DuplicatedError::DuplicatedError(int pos, const char* argname) : pos_(pos), argname_(argname) {
+	OverLoadCall::DuplicatedError::DuplicatedError(int pos, const char* argname) : pos_(pos), argname_(argname) {
 		// Nothing to do
 	}
 
-	void CallInfo::DuplicatedError::insert_into(std::ostringstream& buffer) const {
+	void OverLoadCall::DuplicatedError::insert_into(std::ostringstream& buffer) const {
 		buffer << "bad argument #" << pos_ << " (already provided as named parameter '" << argname_ << "'";
 	}
 
-	CallInfo::BadKeywordError::BadKeywordError(lua_State* L, int pos, int index) : L_(L), pos_(pos) {
+	OverLoadCall::BadKeywordError::BadKeywordError(lua_State* L, int pos, int index) : L_(L), pos_(pos) {
 		lua_pushvalue(L, index);
 		ref_ = luaL_ref(L_, LUA_REGISTRYINDEX);
 	}
 
-	CallInfo::BadKeywordError::~BadKeywordError() {
+	OverLoadCall::BadKeywordError::~BadKeywordError() {
 		luaL_unref(L_, LUA_REGISTRYINDEX, ref_);
 	}
 
-	void CallInfo::BadKeywordError::insert_into(std::ostringstream& buffer) const {
+	void OverLoadCall::BadKeywordError::insert_into(std::ostringstream& buffer) const {
 		lua_rawgeti(L_, LUA_REGISTRYINDEX, ref_);
 		buffer << "bad keyword argument #" << pos_ << " (expected a string, got " << internal::LuaTypeName(L_, -1) << ")";
 		lua_pop(L_, 1);
 	}
 
-	CallInfo::UnkownKeywordError::UnkownKeywordError(const std::string& key) : key_(key) {
+	OverLoadCall::UnkownKeywordError::UnkownKeywordError(const std::string& key) : key_(key) {
 		// Nothing to do
 	}
 
-	void CallInfo::UnkownKeywordError::insert_into(std::ostringstream& buffer) const {
+	void OverLoadCall::UnkownKeywordError::insert_into(std::ostringstream& buffer) const {
 		buffer << "unknown keyword argument '" << key_ << "'";
 	}
 
 
-	CallInfo::CallInfo(lua_State* L, const char* fname, int offset) :
+	OverLoadCall::OverLoadCall(lua_State* L, const char* fname, int offset) :
 		L_(L),
 		fname_(fname),
 		offset_(offset),
@@ -890,7 +911,7 @@ namespace LUA_MODULE_NAME {
 		argc_ = (has_kwargs_ ? top_ - 1 : top_) - offset_;
 	}
 
-	bool CallInfo::add_overload(const char* signature, int argn, bool variadic) {
+	bool OverLoadCall::add_overload(const char* signature, int argn, bool variadic) {
 		lua_settop(L_, top_);  // drop what a previous overload may have pushed
 		++overloads_;
 		signature_ = signature;
@@ -898,7 +919,7 @@ namespace LUA_MODULE_NAME {
 
 		if (variadic) {
 			if (has_kwargs_) {
-				add_error<CallInfo::Error>("keyword arguments are not allowed for function with variadic parameters");
+				add_error<OverLoadCall::Error>("keyword arguments are not allowed for function with variadic parameters");
 				return false;
 			}
 
@@ -915,7 +936,7 @@ namespace LUA_MODULE_NAME {
 		return true;
 	}
 
-	int CallInfo::overload_resolution_failed() {
+	int OverLoadCall::overload_resolution_failed() {
 		std::ostringstream buffer;
 
 		if (overloads_ > 1) {
@@ -948,11 +969,11 @@ namespace LUA_MODULE_NAME {
 		return -1;
 	}
 
-	int CallInfo::get_results() {
+	int OverLoadCall::get_results() {
 		return lua_gettop(L_) - top_;
 	}
 
-	bool CallInfo::validate(const char* const* params, int nparams) {
+	bool OverLoadCall::validate(const char* const* params, int nparams) {
 		if (!has_kwargs_ || usedkw_ == kwargc_) {
 			return true;
 		}

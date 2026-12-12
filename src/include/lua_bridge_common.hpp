@@ -5,9 +5,9 @@
 
 namespace LUA_MODULE_NAME {
 	// ================================
-	// CallInfo
+	// OverLoadCall
 	// ================================
-	class CallInfo {
+	class OverLoadCall {
 	public:
 		class Error {
 		public:
@@ -87,7 +87,7 @@ namespace LUA_MODULE_NAME {
 		};
 
 
-		CallInfo(lua_State* L, const char* fname, int offset = 0);
+		OverLoadCall(lua_State* L, const char* fname, int offset = 0);
 
 		bool add_overload(const char* signature, int argn, bool variadic);
 
@@ -241,7 +241,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	std::enable_if_t<is_usertype_v<T>> lua_reference_push(lua_State* L, T& value) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>> lua_reference_push(lua_State* L, T& value) {
 		lua_push(L, reference_internal(&value));
 	}
 
@@ -271,7 +271,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename H, typename V>
-	inline decltype(auto) extract_holder(H& holder, V*) {
+	decltype(auto) extract_holder(H& holder, V*) {
 		if constexpr (has_extract_holder_v<std::remove_cvref_t<H>, V>) {
 			return extract_holder_info<std::remove_cvref_t<H>, V>::extract(holder);
 		}
@@ -292,7 +292,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<bool, std::decay_t<T>>, std::decay_t<T>> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
+	std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<bool, std::decay_t<T>>, std::decay_t<T>> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
 		using Integer = std::decay_t<T>;
 
 		if constexpr (has_lua_to_custom_bridge_v<Integer>) {
@@ -338,7 +338,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::enable_if_t<std::is_floating_point_v<T>, std::decay_t<T>> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
+	std::enable_if_t<std::is_floating_point_v<T>, std::decay_t<T>> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
 		using Float = std::decay_t<T>;
 
 		if constexpr (has_lua_to_custom_bridge_v<Float>) {
@@ -414,19 +414,14 @@ namespace LUA_MODULE_NAME {
 	// _Object
 	// ================================
 
-	template<typename T>
-	PushGuard::PushGuard(lua_State* L, const T& any) : L(L) {
-		lua_push(L, any);
-	}
-
-	template<int Kind>
+	template<ObjectKind Kind>
 	template<typename T>
 	_Object<Kind>::_Object(lua_State* L, const T& any) {
 		PushGuard guardian(L, any);
 		init(L, -1);
 	}
 
-	template<int Kind>
+	template<ObjectKind Kind>
 	const bool _Object<Kind>::isnil() const {
 		if (L == nullptr) {
 			return true;
@@ -435,16 +430,26 @@ namespace LUA_MODULE_NAME {
 		return lua_isnil(L, -1);
 	}
 
-	template<int Kind, typename T>
-	inline decltype(auto) lua_to(const _Object<Kind>& o, T* ptr, bool& is_valid) {
+	template<ObjectKind Kind, typename T>
+	decltype(auto) lua_to(const _Object<Kind>& o, T* ptr, bool& is_valid) {
 		PushGuard guardian(o.L, o);
 		return lua_to(o.L, -1, ptr, is_valid);
 	}
 
-	template<int Kind, typename T>
-	inline decltype(auto) lua_to(const _Object<Kind>& o, T& out, bool& is_valid) {
+	template<ObjectKind Kind, typename T>
+	decltype(auto) lua_to(const _Object<Kind>& o, T& out, bool& is_valid) {
 		PushGuard guardian(o.L, o);
 		return lua_to(o.L, -1, out, is_valid);
+	}
+
+
+	// ================================
+	// PushGuard
+	// ================================
+
+	template<typename T>
+	PushGuard::PushGuard(lua_State* L, const T& any) : L(L) {
+		lua_push(L, any);
 	}
 
 
@@ -453,7 +458,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<std::size_t I, typename... _Ts>
-	inline bool check_metatable(lua_State* L, LuaStateContext& context, const void* mt_pointer) {
+	bool check_metatable(lua_State* L, LuaStateContext& context, const void* mt_pointer) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = std::tuple_element_t<I, _Tuple>;
 
@@ -470,7 +475,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T, typename... _Ts>
-	inline bool check_metatable(lua_State* L, int index) {
+	bool check_metatable(lua_State* L, int index) {
 		if (!lua_getmetatable(L, index)) {
 			return false;
 		}
@@ -482,7 +487,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T, typename... _Ts>
-	inline std::shared_ptr<T> testudata_metatable(lua_State* L, int index, bool& is_valid) {
+	std::shared_ptr<T> testudata_metatable(lua_State* L, int index, bool& is_valid) {
 		is_valid = lua_isuserdata(L, index) && check_metatable<T, _Ts...>(L, index);
 		if (!is_valid) {
 			return std::shared_ptr<T>();
@@ -496,7 +501,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline void lua_to_by_ref(lua_State* L, int index, T*, T*& out, bool& is_valid) {
+	void lua_to_by_ref(lua_State* L, int index, T*, T*& out, bool& is_valid) {
 		if constexpr (has_lua_to_custom_bridge_v<void*>) {
 			const auto ptr = lua_to_custom_bridge<void*>::lua_to(L, index, is_valid);
 			if (is_valid) {
@@ -524,7 +529,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline std::shared_ptr<T> lua_userdata_to(lua_State* L, int index, T*, bool& is_valid) {
+	std::shared_ptr<T> lua_userdata_to(lua_State* L, int index, T*, bool& is_valid) {
 		if constexpr (is_usertype_v<T>) {
 			return usertype_info<T>::lua_userdata_to(L, index, is_valid);
 		}
@@ -535,7 +540,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline void lua_push(lua_State* L, T* ptr, void (*d)(T*)) {
+	void lua_push(lua_State* L, T* ptr, void (*d)(T*)) {
 		lua_push(L, std::make_shared<T>(ptr, CFunctionDeleter(d)));
 	}
 
@@ -824,7 +829,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::enable_if_t<std::is_enum_v<T>, int> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
+	std::enable_if_t<std::is_enum_v<T>, int> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
 		return lua_to(L, index, static_cast<int*>(nullptr), is_valid);
 	}
 
@@ -834,7 +839,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, std::shared_ptr<T>> lua_to(lua_State* L, int index, std::shared_ptr<T>*, bool& is_valid) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, std::shared_ptr<T>> lua_to(lua_State* L, int index, std::shared_ptr<T>*, bool& is_valid) {
 		is_valid = lua_isnil(L, index);
 		if (is_valid) {
 			return std::shared_ptr<T>();
@@ -849,7 +854,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, std::shared_ptr<T>> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, std::shared_ptr<T>> lua_to(lua_State* L, int index, T* ptr, bool& is_valid) {
 		if constexpr (requires(lua_State * L, const size_t __top__, bool& is_valid) { usertype_info<T>::Lua_new(L, __top__, is_valid); }) {
 			auto pointer = lua_topointer(L, index);
 
@@ -889,7 +894,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, T*> lua_to(lua_State* L, int index, T**, bool& is_valid) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, T*> lua_to(lua_State* L, int index, T**, bool& is_valid) {
 		if constexpr (has_lua_to_custom_bridge_v<T*>) {
 			const auto ptr = lua_to_custom_bridge<T*>::lua_to(L, index, is_valid);
 			if (is_valid) {
@@ -917,7 +922,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, T* ptr) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, T* ptr) {
 		if (ptr) {
 			lua_push(L, reference_internal(ptr));
 		}
@@ -927,17 +932,17 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, const T* ptr) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, const T* ptr) {
 		lua_push(L, const_cast<T*>(ptr));
 	}
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, T&& obj) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, T&& obj) {
 		lua_push(L, std::make_shared<T>(std::move(obj)));
 	}
 
 	template<typename T>
-	inline std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, const T& obj) {
+	LUA_EXPORTS std::enable_if_t<is_usertype_v<T>, void> lua_push(lua_State* L, const T& obj) {
 		lua_push(L, std::make_shared<T>(obj));
 	}
 
@@ -947,7 +952,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::enable_if_t<!std::is_function_v<T> && !is_usertype_v<remove_cvref_all_pointers_t<T>> && !std::is_same_v<remove_cvref_all_pointers_t<T>, void>, T*> lua_to(lua_State* L, int index, T**, bool& is_valid) {
+	std::enable_if_t<!std::is_function_v<T> && !is_usertype_v<remove_cvref_all_pointers_t<T>> && !std::is_same_v<remove_cvref_all_pointers_t<T>, void>, T*> lua_to(lua_State* L, int index, T**, bool& is_valid) {
 		auto ptr = lua_to(L, index, static_cast<void**>(nullptr), is_valid);
 		return static_cast<T*>(is_valid ? ptr : nullptr);
 	}
@@ -957,7 +962,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline T** lua_to(lua_State* L, int index, T***, bool& is_valid) {
+	T** lua_to(lua_State* L, int index, T***, bool& is_valid) {
 		auto ptr = lua_to(L, index, static_cast<void**>(nullptr), is_valid);
 		return is_valid ? static_cast<T**>(ptr) : nullptr;
 	}
@@ -968,7 +973,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::enable_if_t<!is_usertype_v<T>, std::shared_ptr<T>> lua_to(lua_State* L, int index, std::shared_ptr<T>*, bool& is_valid) {
+	LUA_EXPORTS std::enable_if_t<!is_usertype_v<T>, std::shared_ptr<T>> lua_to(lua_State* L, int index, std::shared_ptr<T>*, bool& is_valid) {
 		is_valid = lua_isnil(L, index);
 		if (is_valid) {
 			return std::shared_ptr<T>();
@@ -977,7 +982,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline void lua_push(lua_State* L, const std::shared_ptr<T>& ptr) {
+	LUA_EXPORTS void lua_push(lua_State* L, const std::shared_ptr<T>& ptr) {
 		if (!ptr) {
 			lua_pushnil(L);
 			return;
@@ -1009,7 +1014,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<template<typename, typename, typename...> typename Container, typename K, typename V, typename... _Ts>
-	inline void _stl_map_container_lua_to(lua_State* L, int index, Container<K, V, _Ts...>& out, bool& is_valid) {
+	void _stl_map_container_lua_to(lua_State* L, int index, Container<K, V, _Ts...>& out, bool& is_valid) {
 		using Map = Container<K, V, _Ts...>;
 
 		if (lua_isuserdata(L, index)) {
@@ -1067,7 +1072,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename, typename, typename...> typename Container, typename K, typename V, typename... _Ts>
-	inline std::shared_ptr<Container<K, V, _Ts...>> _stl_map_container_lua_to(lua_State* L, int index, Container<K, V, _Ts...>* ptr, bool& is_valid) {
+	std::shared_ptr<Container<K, V, _Ts...>> _stl_map_container_lua_to(lua_State* L, int index, Container<K, V, _Ts...>* ptr, bool& is_valid) {
 		if (lua_isuserdata(L, index)) {
 			return lua_userdata_to(L, index, ptr, is_valid);
 		}
@@ -1080,13 +1085,13 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename, typename, typename...> typename Container, typename K, typename V, typename... _Ts>
-	inline void _stl_map_container_lua_push(lua_State* L, Container<K, V, _Ts...>&& kv) {
+	void _stl_map_container_lua_push(lua_State* L, Container<K, V, _Ts...>&& kv) {
 		const Container<K, V, _Ts...> _kv(std::move(kv));
 		_stl_map_container_lua_push(L, _kv);
 	}
 
 	template<template<typename, typename, typename...> typename Container, typename K, typename V, typename... _Ts>
-	inline void _stl_map_container_lua_push(lua_State* L, const Container<K, V, _Ts...>& kv) {
+	void _stl_map_container_lua_push(lua_State* L, const Container<K, V, _Ts...>& kv) {
 		lua_newtable(L);
 		for (const auto& [k, v] : kv) {
 			lua_push(L, k);
@@ -1101,22 +1106,22 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_to(lua_State* L, int index, std::map<K, V, _Ts...>& out, bool& is_valid) {
+	void lua_to(lua_State* L, int index, std::map<K, V, _Ts...>& out, bool& is_valid) {
 		_stl_map_container_lua_to(L, index, out, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline std::shared_ptr<std::map<K, V, _Ts...>> lua_to(lua_State* L, int index, std::map<K, V, _Ts...>* ptr, bool& is_valid) {
+	std::shared_ptr<std::map<K, V, _Ts...>> lua_to(lua_State* L, int index, std::map<K, V, _Ts...>* ptr, bool& is_valid) {
 		return _stl_map_container_lua_to(L, index, ptr, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, std::map<K, V, _Ts...>&& kv) {
+	void lua_push(lua_State* L, std::map<K, V, _Ts...>&& kv) {
 		_stl_map_container_lua_push(L, std::move(kv));
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, const std::map<K, V, _Ts...>& kv) {
+	void lua_push(lua_State* L, const std::map<K, V, _Ts...>& kv) {
 		_stl_map_container_lua_push(L, kv);
 	}
 
@@ -1126,22 +1131,22 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_to(lua_State* L, int index, std::multimap<K, V, _Ts...>& out, bool& is_valid) {
+	void lua_to(lua_State* L, int index, std::multimap<K, V, _Ts...>& out, bool& is_valid) {
 		_stl_map_container_lua_to(L, index, out, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline std::shared_ptr<std::multimap<K, V, _Ts...>> lua_to(lua_State* L, int index, std::multimap<K, V, _Ts...>* ptr, bool& is_valid) {
+	std::shared_ptr<std::multimap<K, V, _Ts...>> lua_to(lua_State* L, int index, std::multimap<K, V, _Ts...>* ptr, bool& is_valid) {
 		return _stl_map_container_lua_to(L, index, ptr, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, std::multimap<K, V, _Ts...>&& kv) {
+	void lua_push(lua_State* L, std::multimap<K, V, _Ts...>&& kv) {
 		_stl_map_container_lua_push(L, std::move(kv));
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, const std::multimap<K, V, _Ts...>& kv) {
+	void lua_push(lua_State* L, const std::multimap<K, V, _Ts...>& kv) {
 		_stl_map_container_lua_push(L, kv);
 	}
 
@@ -1151,22 +1156,22 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_to(lua_State* L, int index, std::unordered_map<K, V, _Ts...>& out, bool& is_valid) {
+	void lua_to(lua_State* L, int index, std::unordered_map<K, V, _Ts...>& out, bool& is_valid) {
 		_stl_map_container_lua_to(L, index, out, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline std::shared_ptr<std::unordered_map<K, V, _Ts...>> lua_to(lua_State* L, int index, std::unordered_map<K, V, _Ts...>* ptr, bool& is_valid) {
+	std::shared_ptr<std::unordered_map<K, V, _Ts...>> lua_to(lua_State* L, int index, std::unordered_map<K, V, _Ts...>* ptr, bool& is_valid) {
 		return _stl_map_container_lua_to(L, index, ptr, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, std::unordered_map<K, V, _Ts...>&& kv) {
+	void lua_push(lua_State* L, std::unordered_map<K, V, _Ts...>&& kv) {
 		_stl_map_container_lua_push(L, std::move(kv));
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, const std::unordered_map<K, V, _Ts...>& kv) {
+	void lua_push(lua_State* L, const std::unordered_map<K, V, _Ts...>& kv) {
 		_stl_map_container_lua_push(L, kv);
 	}
 
@@ -1176,22 +1181,22 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_to(lua_State* L, int index, std::unordered_multimap<K, V, _Ts...>& out, bool& is_valid) {
+	void lua_to(lua_State* L, int index, std::unordered_multimap<K, V, _Ts...>& out, bool& is_valid) {
 		_stl_map_container_lua_to(L, index, out, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline std::shared_ptr<std::unordered_multimap<K, V, _Ts...>> lua_to(lua_State* L, int index, std::unordered_multimap<K, V, _Ts...>* ptr, bool& is_valid) {
+	std::shared_ptr<std::unordered_multimap<K, V, _Ts...>> lua_to(lua_State* L, int index, std::unordered_multimap<K, V, _Ts...>* ptr, bool& is_valid) {
 		return _stl_map_container_lua_to(L, index, ptr, is_valid);
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, std::unordered_multimap<K, V, _Ts...>&& kv) {
+	void lua_push(lua_State* L, std::unordered_multimap<K, V, _Ts...>&& kv) {
 		_stl_map_container_lua_push(L, std::move(kv));
 	}
 
 	template<typename K, typename V, typename... _Ts>
-	inline void lua_push(lua_State* L, const std::unordered_multimap<K, V, _Ts...>& kv) {
+	void lua_push(lua_State* L, const std::unordered_multimap<K, V, _Ts...>& kv) {
 		_stl_map_container_lua_push(L, kv);
 	}
 
@@ -1201,7 +1206,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline std::shared_ptr<std::optional<T>> lua_to(lua_State* L, int index, std::optional<T>*, bool& is_valid) {
+	std::shared_ptr<std::optional<T>> lua_to(lua_State* L, int index, std::optional<T>*, bool& is_valid) {
 		is_valid = index > lua_gettop(L) || lua_isnil(L, index);
 		if (is_valid) {
 			return std::make_shared<std::optional<T>>(std::nullopt);
@@ -1220,7 +1225,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline void lua_push(lua_State* L, const std::optional<T>& p) {
+	void lua_push(lua_State* L, const std::optional<T>& p) {
 		if (p) {
 			lua_push(L, p.value());
 		}
@@ -1235,7 +1240,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T1, typename T2>
-	inline std::shared_ptr<std::pair<T1, T2>> lua_to(lua_State* L, int index, std::pair<T1, T2>*, bool& is_valid) {
+	std::shared_ptr<std::pair<T1, T2>> lua_to(lua_State* L, int index, std::pair<T1, T2>*, bool& is_valid) {
 		auto out = std::make_shared<std::pair<T1, T2>>();
 
 		is_valid = lua_istable(L, index);
@@ -1274,7 +1279,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T1, typename T2>
-	inline void lua_push(lua_State* L, const std::pair<T1, T2>& p) {
+	void lua_push(lua_State* L, const std::pair<T1, T2>& p) {
 		lua_newtable(L);
 		int index = lua_gettop(L);
 
@@ -1291,7 +1296,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<std::size_t I = 0, typename... _Ts>
-	inline void _lua_to(lua_State* L, int index, std::tuple<_Ts...>& out, bool& is_valid) {
+	void _lua_to(lua_State* L, int index, std::tuple<_Ts...>& out, bool& is_valid) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = std::tuple_element_t<I, _Tuple>;
 
@@ -1312,7 +1317,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename... _Ts>
-	inline std::shared_ptr<std::tuple<_Ts...>> lua_to(lua_State* L, int index, std::tuple<_Ts...>* ptr, bool& is_valid) {
+	std::shared_ptr<std::tuple<_Ts...>> lua_to(lua_State* L, int index, std::tuple<_Ts...>* ptr, bool& is_valid) {
 		auto out = std::make_shared<std::tuple<_Ts...>>();
 
 		is_valid = lua_istable(L, index);
@@ -1334,7 +1339,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<std::size_t I = 0, typename... _Ts>
-	inline void _lua_push(lua_State* L, int index, const std::tuple<_Ts...>& value) {
+	void _lua_push(lua_State* L, int index, const std::tuple<_Ts...>& value) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = std::tuple_element_t<I, _Tuple>;
 
@@ -1347,7 +1352,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename... _Ts>
-	inline void lua_push(lua_State* L, const std::tuple<_Ts...>& value) {
+	void lua_push(lua_State* L, const std::tuple<_Ts...>& value) {
 		lua_newtable(L);
 		int index = lua_gettop(L);
 		_lua_push(L, index, value);
@@ -1359,7 +1364,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<std::size_t I = 0, typename... _Ts>
-	inline std::variant<_Ts...> _lua_to(lua_State* L, int index, std::variant<_Ts...>* ptr, bool& is_valid) {
+	std::variant<_Ts...> _lua_to(lua_State* L, int index, std::variant<_Ts...>* ptr, bool& is_valid) {
 		using Variant = typename std::variant<_Ts...>;
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = std::tuple_element_t<I, _Tuple>;
@@ -1381,12 +1386,12 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename... _Ts>
-	inline std::variant<_Ts...> lua_to(lua_State* L, int index, std::variant<_Ts...>* ptr, bool& is_valid) {
+	std::variant<_Ts...> lua_to(lua_State* L, int index, std::variant<_Ts...>* ptr, bool& is_valid) {
 		return _lua_to(L, index, ptr, is_valid);
 	}
 
 	template<std::size_t I = 0, typename... _Ts>
-	inline void _lua_push(lua_State* L, const std::variant<_Ts...>& value) {
+	void _lua_push(lua_State* L, const std::variant<_Ts...>& value) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = std::tuple_element_t<I, _Tuple>;
 
@@ -1406,7 +1411,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename... _Ts>
-	inline void lua_push(lua_State* L, const std::variant<_Ts...>& value) {
+	void lua_push(lua_State* L, const std::variant<_Ts...>& value) {
 		_lua_push(L, value);
 	}
 
@@ -1416,7 +1421,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline void _stl_container_lua_to(lua_State* L, int index, Container<_Ts...>& container, bool& is_valid, size_t len, bool loose) {
+	void _stl_container_lua_to(lua_State* L, int index, Container<_Ts...>& container, bool& is_valid, size_t len, bool loose) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = std::tuple_element_t<0, _Tuple>;
 
@@ -1482,7 +1487,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline std::shared_ptr<Container<_Ts...>> _stl_container_lua_to(lua_State* L, int index, Container<_Ts...>* ptr, bool& is_valid, size_t len, bool loose) {
+	std::shared_ptr<Container<_Ts...>> _stl_container_lua_to(lua_State* L, int index, Container<_Ts...>* ptr, bool& is_valid, size_t len, bool loose) {
 		if (lua_isuserdata(L, index)) {
 			auto container = lua_userdata_to(L, index, ptr, is_valid);
 			if (!is_valid) {
@@ -1500,13 +1505,13 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline void _stl_container_lua_push(lua_State* L, Container<_Ts...>&& container) {
+	void _stl_container_lua_push(lua_State* L, Container<_Ts...>&& container) {
 		Container<_Ts...> _container(std::move(container));
 		lua_push(L, _container);
 	}
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline void _stl_container_lua_push(lua_State* L, const Container<_Ts...>& container) {
+	void _stl_container_lua_push(lua_State* L, const Container<_Ts...>& container) {
 		lua_newtable(L);
 		int index = lua_gettop(L);
 		int i = 0;
@@ -1522,22 +1527,22 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<class T, class Allocator>
-	inline void lua_to(lua_State* L, int index, std::vector<T, Allocator>& vec, bool& is_valid, size_t len, bool loose) {
+	void lua_to(lua_State* L, int index, std::vector<T, Allocator>& vec, bool& is_valid, size_t len, bool loose) {
 		return _stl_container_lua_to(L, index, vec, is_valid, len, loose);
 	}
 
 	template<class T, class Allocator>
-	inline std::shared_ptr<std::vector<T, Allocator>> lua_to(lua_State* L, int index, std::vector<T, Allocator>* ptr, bool& is_valid, size_t len, bool loose) {
+	std::shared_ptr<std::vector<T, Allocator>> lua_to(lua_State* L, int index, std::vector<T, Allocator>* ptr, bool& is_valid, size_t len, bool loose) {
 		return _stl_container_lua_to(L, index, ptr, is_valid, len, loose);
 	}
 
 	template<class T, class Allocator>
-	inline void lua_push(lua_State* L, std::vector<T, Allocator>&& vec) {
+	void lua_push(lua_State* L, std::vector<T, Allocator>&& vec) {
 		_stl_container_lua_push(L, std::move(vec));
 	}
 
 	template<class T, class Allocator>
-	inline void lua_push(lua_State* L, const std::vector<T, Allocator>& vec) {
+	void lua_push(lua_State* L, const std::vector<T, Allocator>& vec) {
 		_stl_container_lua_push(L, vec);
 	}
 
@@ -1636,7 +1641,7 @@ namespace LUA_MODULE_NAME {
 	} // namespace detail
 
 	template<class R, class... Args>
-	inline std::function<R(Args...)> lua_to(lua_State* L, int index, std::function<R(Args...)>*, bool& is_valid) {
+	std::function<R(Args...)> lua_to(lua_State* L, int index, std::function<R(Args...)>*, bool& is_valid) {
 		if (lua_isnil(L, index)) {
 			is_valid = true;
 			return nullptr;
@@ -1824,7 +1829,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline decltype(auto) _stl_container__index(lua_State* L, Container<_Ts...>& container, size_t index) {
+	decltype(auto) _stl_container__index(lua_State* L, Container<_Ts...>& container, size_t index) {
 		if (index >= container.size()) {
 			luaL_error(L, "index %d is out of range. Expecting a number between 0 and %d.", index, container.size() - 1);
 		}
@@ -1835,12 +1840,12 @@ namespace LUA_MODULE_NAME {
 	int atoi(lua_State* L, const std::string& s);
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline decltype(auto) _stl_container__index(lua_State* L, Container<_Ts...>& container, const std::string& s) {
+	decltype(auto) _stl_container__index(lua_State* L, Container<_Ts...>& container, const std::string& s) {
 		return _stl_container__index(L, container, atosize_t(L, s));
 	}
 
 	template<template<typename...> typename Container, typename... _Ts, typename T>
-	inline void _stl_container__newindex(lua_State* L, Container<_Ts...>& container, size_t index, const T& value) {
+	void _stl_container__newindex(lua_State* L, Container<_Ts...>& container, size_t index, const T& value) {
 		if (index > container.size()) {
 			luaL_error(L, "index %d is out of range. Expecting a number between 0 and %d.", index, container.size());
 		}
@@ -1862,7 +1867,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename...> typename Container, typename... _Ts, typename T>
-	inline void _stl_container__newindex(lua_State* L, Container<_Ts...>& container, const std::string& s, const T& value) {
+	void _stl_container__newindex(lua_State* L, Container<_Ts...>& container, const std::string& s, const T& value) {
 		_stl_container__newindex(L, container, atosize_t(L, s), value);
 	}
 
@@ -1895,7 +1900,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<template<typename...> typename Container, typename... _Ts>
-	inline int _stl_container__ipairs(lua_State* L, Container<_Ts...>& conaitner) {
+	int _stl_container__ipairs(lua_State* L, Container<_Ts...>& conaitner) {
 		lua_module_push_cfunction(L, _stl_container__ipairs_iter<Container, _Ts...>);
 		lua_reference_push(L, conaitner);
 		lua_push(L, -1);
@@ -1956,7 +1961,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline void lua_register_defaults(lua_State* L) {
+	void lua_register_defaults(lua_State* L) {
 		get_context_from_registry(L)->push_metatable<T>(L);;
 
 		// ================================================================
@@ -2026,7 +2031,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T, typename... _Ts>
-	inline void lua_register_class(lua_State* L, const char* name) {
+	void lua_register_class(lua_State* L, const char* name) {
 		// reuse existing table if available, otherwise, create a new one
 		lua_pushstring(L, name);
 		lua_rawget(L, -2); // cls = module[name]
@@ -2079,7 +2084,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<std::same_as<const char*> T, std::size_t N>
-	inline int lua_rawget_create_if_nil(lua_State* L, int index, const T(&keys)[N]) {
+	int lua_rawget_create_if_nil(lua_State* L, int index, const T(&keys)[N]) {
 		static_assert(N > 0, "keys are required");
 
 		lua_pushvalue(L, index);
@@ -2133,7 +2138,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline bool __eq__(const T& o1, const T& o2) {
+	bool __eq__(const T& o1, const T& o2) {
 		if constexpr (requires(const T & a, const T & b) { static_cast<bool>(a == b); }) {
 			return static_cast<bool>(o1 == o2);
 		}
@@ -2143,7 +2148,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T>
-	inline bool __eq__(const std::shared_ptr<T>& p1, const std::shared_ptr<T>& p2) {
+	bool __eq__(const std::shared_ptr<T>& p1, const std::shared_ptr<T>& p2) {
 		if (static_cast<bool>(p1) && static_cast<bool>(p2)) {
 			return __eq__(*p1, *p2);
 		}
@@ -2151,7 +2156,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename K, typename V>
-	inline bool __eq__(const std::map<K, V>& m1, const std::map<K, V>& m2) {
+	bool __eq__(const std::map<K, V>& m1, const std::map<K, V>& m2) {
 		if (m1.size() != m2.size()) {
 			return false;
 		}
@@ -2166,12 +2171,12 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename T1, typename T2>
-	inline bool __eq__(const std::pair<T1, T2>& p1, const std::pair<T1, T2>& p2) {
+	bool __eq__(const std::pair<T1, T2>& p1, const std::pair<T1, T2>& p2) {
 		return __eq__(p1.first, p2.first) && __eq__(p1.second, p2.second);
 	}
 
 	template<class T, class Allocator>
-	inline bool __eq__(const std::vector<T, Allocator>& v1, const std::vector<T, Allocator>& v2) {
+	bool __eq__(const std::vector<T, Allocator>& v1, const std::vector<T, Allocator>& v2) {
 		if (v1.size() != v2.size()) {
 			return false;
 		}

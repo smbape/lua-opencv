@@ -91,6 +91,7 @@ node scripts/prepublish.js --pack --server="/d/luarocks-binaries-custom/server" 
     -DBUILD_contrib=ON \
     -DWITH_FREETYPE=ON \
     -DWITH_CUDA=ON \
+    -DENABLE_CUDA_FIRST_CLASS_LANGUAGE=ON \
     -DWITH_CUDNN=ON \
     -DOPENCV_DNN_CUDA=ON \
     -DCUDA_ARCH_BIN=$(nvidia-smi --query-gpu=compute_cap --format=csv | sed /compute_cap/d)

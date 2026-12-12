@@ -1039,7 +1039,6 @@ class LuaGenerator {
 
             return a > b ? 1 : a < b ? -1 : 0;
         })) {
-            const dname = LuaGenerator.getMetaMethod(fname);
             const ename = LuaGenerator.getLuaFn(fname);
             const overloads = coclass.methods.get(fname);
             const contentFunction = [];
@@ -1068,7 +1067,7 @@ class LuaGenerator {
             let argcMax = 0;
             const argnames = new Set();
 
-            let not_found = "return call_info.overload_resolution_failed()";
+            let not_found = "return overload_call.overload_resolution_failed()";
             if (!coclass.isStatic()) {
                 if (ename === "__index" || ename === "sol::meta_function::index") {
                     not_found = `return ${ getters.size === 0 ? "lua_missing_declaration" : "try__index" }(L)`;
@@ -1332,7 +1331,7 @@ class LuaGenerator {
                         extractors.push(`
                             Optional${ arg_suffix[0].toUpperCase() + arg_suffix.slice(1) }<${ var_type }> ${ argname }_${ arrtype };
 
-                            if (!call_info.extract_arg<CallInfo::ExtractorKind::${ arg_suffix }>(
+                            if (!overload_call.extract_arg<OverLoadCall::ExtractorKind::${ arg_suffix }>(
                                 /* out */      ${ argname }_${ arrtype },
                                 /* variadic */ false,
                                 /* optional */ ${ is_optional },
@@ -1359,7 +1358,7 @@ class LuaGenerator {
                         extractors.push(`
                             ${ cpptype } ${ argname };
 
-                            if (!call_info.extract_arg<CallInfo::ExtractorKind::plain>(
+                            if (!overload_call.extract_arg<OverLoadCall::ExtractorKind::plain>(
                                 /* out */      ${ argname },
                                 /* variadic */ false,
                                 /* optional */ ${ is_optional },
@@ -1391,7 +1390,7 @@ class LuaGenerator {
                         }
 
                         extractors.push("", `
-                            if (!call_info.extract_arg<CallInfo::ExtractorKind::${ is_reference_arg ? "reference" : "plain" }>(
+                            if (!overload_call.extract_arg<OverLoadCall::ExtractorKind::${ is_reference_arg ? "reference" : "plain" }>(
                                 /* out */      ${ holder_arg },
                                 /* variadic */ ${ variadic },
                                 /* optional */ ${ is_optional },
@@ -1441,13 +1440,13 @@ class LuaGenerator {
                 if (!variadic) {
                     if (list_of_arguments.length === 0) {
                         overload.push(`
-                            if (!call_info.validate(static_cast<const CallInfo::Param*>(nullptr), 0)) {
+                            if (!overload_call.validate(static_cast<const OverLoadCall::Param*>(nullptr), 0)) {
                                 break; // goto overload${ overload_id };
                             }
                         `.replace(/^ {28}/mg, "").trim());
                     } else {
                         overload.push(`
-                            if (!call_info.validate({ ${ list_of_arguments.map(([, argname]) => JSON.stringify(argname)).join(", ") } })) {
+                            if (!overload_call.validate({ ${ list_of_arguments.map(([, argname]) => JSON.stringify(argname)).join(", ") } })) {
                                 break; // goto overload${ overload_id };
                             }
                         `.replace(/^ {28}/mg, "").trim());
@@ -1531,7 +1530,6 @@ class LuaGenerator {
 
                 callee = callee.trim().replace(/;+$/, "");
 
-                const exception = typeof options.exception === "string" ? options.exception : "std::exception";
                 const has_gil_lock = func_modifiers.includes("/GL");
                 const has_gil_unlock = func_modifiers.includes("/GU");
                 const gil_expr = has_gil_lock ? [
@@ -1605,7 +1603,7 @@ class LuaGenerator {
                 }
 
                 if (!isConstructor || !hasDC) {
-                    overload.push("", `return call_info.get_results();`);
+                    overload.push("", "return overload_call.get_results();");
                 }
 
                 if (variadic) {
@@ -1642,14 +1640,14 @@ class LuaGenerator {
                     overload.unshift("", `
                         if (!self) {
                             // Missing instance
-                            call_info.add_error<CallInfo::Error>("self is not an instance of '${ fqn }'");
+                            overload_call.add_error<OverLoadCall::Error>("self is not an instance of '${ fqn }'");
                             break; // goto overload${ overload_id };
                         }
                     `.replace(/^ {24}/mg, "").trim());
                 }
 
                 overload.unshift(`
-                    if (!call_info.add_overload(${ JSON.stringify(doc.description) }, ${ argc + offset }, ${ variadic })) {
+                    if (!overload_call.add_overload(${ JSON.stringify(doc.description) }, ${ argc + offset }, ${ variadic })) {
                         break; // goto overload${ overload_id };
                     }
                 `.replace(/^ {20}/mg, "").trim());
@@ -1700,7 +1698,7 @@ class LuaGenerator {
                 options
             );
 
-            const call_info = `CallInfo call_info(L, ${ JSON.stringify(docfn) });`;
+            const overload_call = `OverLoadCall overload_call(L, ${ JSON.stringify(docfn) });`;
 
             const indent = " ".repeat(4);
             const body = indent + contentFunction.slice(start).join("\n").split("\n").join(`\n${ indent }`).replace(/(?:^\n|\s+$)/g, "");
@@ -1719,7 +1717,7 @@ class LuaGenerator {
             }
 
             if (isConstructor && hasDC) {
-                contentRegisterPrivate.push(`${ shared_ptr }<${ fqn }> Lua_new(lua_State* L, CallInfo& call_info, const size_t __top__, bool& is_valid) {`);
+                contentRegisterPrivate.push(`${ shared_ptr }<${ fqn }> Lua_new(lua_State* L, OverLoadCall& overload_call, const size_t __top__, bool& is_valid) {`);
                 contentRegisterPrivate.push(`${ indent }is_valid = false;`, "");
                 contentRegisterPrivate.push(body.replace(/lua_push\(L, ([^;\r\n]+)\);$/mg, "return $1;"));
                 contentRegisterPrivate.push(`${ indent }is_valid = false;`);
@@ -1727,18 +1725,18 @@ class LuaGenerator {
                 contentRegisterPrivate.push("}", "");
 
                 contentFunction.push(`
-                    ${ call_info }
+                    ${ overload_call }
 
-                    auto ptr = Lua_new(L, call_info, 0, is_valid);
+                    auto ptr = Lua_new(L, overload_call, 0, is_valid);
                     if (!is_valid) {
                         ${ not_found };
                     }
 
                     lua_push(L, ptr);
-                    return call_info.get_results();
+                    return overload_call.get_results();
                 `.replace(/^ {16}/mg, "").replace(/(?:^\n|\s+$)/g, ""));
             } else {
-                contentFunction.push(`${ indent }${ call_info }`, "");
+                contentFunction.push(`${ indent }${ overload_call }`, "");
                 contentFunction.push(body);
                 contentFunction.push(`${ indent }${ not_found };`);
             }
@@ -2545,8 +2543,6 @@ class LuaGenerator {
                 registerClasses.push(`${ registerClassFn }(L);`);
                 registers.unshift(`void ${ registerClassFn }(lua_State* L);`);
 
-                const descendants = assignableTypes.get(fqn);
-
                 const decl = `
                     static std::mutex mutex;
                     static const struct luaL_Reg* methods;
@@ -2586,8 +2582,8 @@ class LuaGenerator {
 
                     impl.push("", ...`
                         std::shared_ptr<${ fqn }> usertype_info<${ fqn }>::Lua_new(lua_State* L, const size_t __top__, bool& is_valid) {
-                            CallInfo call_info(L, ${ JSON.stringify(`${ fqn }.new`) }, __top__);
-                            return ::Lua_new(L, call_info, __top__, is_valid);
+                            OverLoadCall overload_call(L, ${ JSON.stringify(`${ fqn }.new`) }, __top__);
+                            return ::Lua_new(L, overload_call, __top__, is_valid);
                         }
                     `.replace(/^ {24}/mg, "").trim().split("\n"));
                 }

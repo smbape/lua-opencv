@@ -14,7 +14,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<std::size_t I = 0, typename... _Ts>
-	inline cv::util::variant<_Ts...> _lua_to(lua_State* L, int index, cv::util::variant<_Ts...>* ptr, bool& is_valid) {
+	cv::util::variant<_Ts...> _lua_to(lua_State* L, int index, cv::util::variant<_Ts...>* ptr, bool& is_valid) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = typename std::tuple_element<I, _Tuple>::type;
 		using Variant = typename cv::util::variant<_Ts...>;
@@ -53,12 +53,12 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename... _Ts>
-	inline cv::util::variant<_Ts...> lua_to(lua_State* L, int index, cv::util::variant<_Ts...>* ptr, bool& is_valid) {
+	cv::util::variant<_Ts...> lua_to(lua_State* L, int index, cv::util::variant<_Ts...>* ptr, bool& is_valid) {
 		return _lua_to(L, index, ptr, is_valid);
 	}
 
 	template<std::size_t I = 0, typename... _Ts>
-	inline void _lua_push(lua_State* L, const cv::util::variant<_Ts...>& value) {
+	void _lua_push(lua_State* L, const cv::util::variant<_Ts...>& value) {
 		using _Tuple = typename std::tuple<_Ts...>;
 		using T = typename std::tuple_element<I, _Tuple>::type;
 		using Arg = typename cv::util::variant<_Ts...>;
@@ -94,7 +94,7 @@ namespace LUA_MODULE_NAME {
 	}
 
 	template<typename... _Ts>
-	inline void lua_push(lua_State* L, const cv::util::variant<_Ts...>& value) {
+	void lua_push(lua_State* L, const cv::util::variant<_Ts...>& value) {
 		_lua_push(L, value);
 	}
 
@@ -104,7 +104,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline void lua_push(lua_State* L, const cv::optional<T>& opt) {
+	void lua_push(lua_State* L, const cv::optional<T>& opt) {
 		if (opt.has_value()) {
 			lua_push(L, *opt);
 		}
@@ -592,7 +592,7 @@ namespace LUA_MODULE_NAME {
 
 	// https://github.com/opencv/opencv_contrib/blob/5.0.0/modules/gapi/misc/python/pyopencv_gapi.hpp#L457-L491
 	template <typename T>
-	inline std::shared_ptr<T> extract_proto_args(lua_State* L, int index, bool& is_valid) {
+	std::shared_ptr<T> extract_proto_args(lua_State* L, int index, bool& is_valid) {
 		auto args_holder = lua_to(L, index, static_cast<cv::GProtoArgs*>(nullptr), is_valid);
 		if (!is_valid) {
 			return std::shared_ptr<T>();

@@ -13,7 +13,7 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename... _Ts>
-	inline cv::util::variant<_Ts...> lua_to(lua_State* L, int index, cv::util::variant<_Ts...>* ptr, bool& is_valid);
+	cv::util::variant<_Ts...> lua_to(lua_State* L, int index, cv::util::variant<_Ts...>* ptr, bool& is_valid);
 
 
 	// ================================
@@ -21,12 +21,12 @@ namespace LUA_MODULE_NAME {
 	// ================================
 
 	template<typename T>
-	inline void lua_push(lua_State* L, const cv::optional<T>& opt);
+	void lua_push(lua_State* L, const cv::optional<T>& opt);
 
 	// ================================
 
 	template<typename... _Ts>
-	inline void lua_push(lua_State* L, const cv::util::variant<_Ts...>& value);
+	void lua_push(lua_State* L, const cv::util::variant<_Ts...>& value);
 
 	inline void lua_push(lua_State* L, const cv::gapi::wip::draw::Prim& prim);
 

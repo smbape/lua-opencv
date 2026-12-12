@@ -49,54 +49,15 @@ if it already exists.]], util.see_also())
        :args("?")
    cmd:argument("new_version", "New version of the rock.")
        :args("?")
-   cmd:argument("abi", "Lua ABI version of the rock.")
-       :args("?")
 
    cmd:option("--dir", "Output directory for the new rockspec.")
    cmd:option("--tag", "New SCM tag.")
-   cmd:option("--prefix", "Install prefix.")
-   cmd:option("--platform", "OS platform.")
-end
 
----@param directory string
----@param source string
----@param destination table<integer|string, string>
-local function recursive_include(directory, source, destination)
-   ---@type string[]
-   local stack = { source .. "/" .. directory }
-   while #stack ~= 0 do
-      ---@type string
-      local filepath = table.remove(stack)
-      if fs.is_dir(filepath) then
-         ---@type string[]
-         local files = fs.list_dir(filepath)
-         for i = #files, 1, -1 do
-            stack[#stack + 1] = filepath .. "/" .. files[i]
-         end
-      elseif fs.is_file(filepath) then
-         local module_name = filepath:sub(#source + 2) ---@type string
-
-         local ext = module_name:match("(%..+)$") ---@type string?
-         if ext ~= nil then
-            module_name = module_name:sub(1, -#ext - 1):gsub("%.", "#"):gsub("/", ".")
-            if ext ~= ".lua" then
-               module_name = module_name .. ext:gsub("%.", "#")
-            end
-         end
-
-         destination[module_name] = filepath
-      end
-   end
-
+   cmd:option("--lua-dependency", "Lua version specifier.")
 end
 
 function new_version.command(args)
-   local prefix = args.prefix or "" ---@type string
-   local abi = args.abi ---@type string
-
-   if prefix ~= "" and prefix:sub(-1) ~= "/" then
-      prefix = prefix .. "/"
-   end
+   local lua_dependency = args.lua_dependency ---@type string?
 
    local persist = require("luarocks.persist")
    local load_into_table = persist.load_into_table
@@ -107,42 +68,14 @@ function new_version.command(args)
          return out_rs, err, errcode
       end
 
-      out_rs.source.url = ""
-      out_rs.build.type = "none"
-      out_rs.build.variables = nil
-
-      if not out_rs.build.install then
-         out_rs.build.install = {}
-      end
-
-      local dependencies = out_rs.dependencies
-      for k, dependency in pairs(dependencies) do
-         if dependency:sub(1, 4) == "lua " then
-            dependencies[k] = "lua == " .. abi
+      if lua_dependency ~= nil then
+         local dependencies = out_rs.dependencies
+         for k, dependency in pairs(dependencies) do
+            if dependency:sub(1, 4) == "lua " then
+               dependencies[k] = "lua " .. lua_dependency
+            end
          end
       end
-
-      local install_sharedir = prefix .. "share/lua/" .. abi
-      local install_libdir = prefix .. "lib/lua/" .. abi
-      local shared_library_suffix ---@type string
-
-      if args.platform == "win32" then
-         shared_library_suffix = ".dll"
-      else
-         shared_library_suffix = ".so"
-      end
-
-      ---@type table<integer|string, string>
-      local install_lib = {
-         install_libdir .. "/opencv_lua" .. shared_library_suffix,
-      }
-      recursive_include("opencv_lua", install_libdir, install_lib)
-      out_rs.build.install.lib = install_lib
-
-      ---@type table<integer|string, string>
-      local install_lua = {}
-      recursive_include("opencv_lua", install_sharedir, install_lua)
-      out_rs.build.install.lua = install_lua
 
       return out_rs, err, errcode
    end
